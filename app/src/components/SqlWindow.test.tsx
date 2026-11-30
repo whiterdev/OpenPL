@@ -893,3 +893,196 @@ test("F12 no salta si el cursor se movió mientras se resolvía", async () => {
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(openObject).not.toHaveBeenCalled();
 });
+
+describe("F8 y Ctrl+Enter", () => {
+  const done = { result: { kind: "Done" as const, message: "1 fila insertada" }, elapsed_ms: 1, output: [], transaction: true };
+  const source = "INSERT INTO t VALUES (1);\nINSERT INTO t VALUES (2);";
+
+  test("F8 sin selección ejecuta todas las sentencias", async () => {
+    const execute = vi.spyOn(api, "sqlExecute").mockResolvedValue(done);
+    const { ref, view } = setup(source);
+    act(() => view.dispatch({ selection: { anchor: 3 } }));
+    await act(async () => ref.current!.execute!());
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
+
+  test("Ctrl+Enter ejecuta solo la sentencia del cursor", async () => {
+    const execute = vi.spyOn(api, "sqlExecute").mockResolvedValue(done);
+    const { ref, view } = setup(source);
+    act(() => view.dispatch({ selection: { anchor: 3 } }));
+    await act(async () => ref.current!.executeStatement!());
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute.mock.calls[0][1]).toBe("INSERT INTO t VALUES (1)");
+  });
+});
+
+describe("una pestaña por resultado", () => {
+  const two = "select * from PER_MARCACION_REG t;\n\nselect * from PER_MARCACION_AUX t;";
+
+  test("cada SELECT abre su pestaña y queda activa la última", async () => {
+    vi.spyOn(api, "sqlExecute")
+      .mockResolvedValueOnce(query([["1", "REG"]], false, 1))
+      .mockResolvedValueOnce(query([["2", "AUX"]], false, 2));
+    const { ref } = setup(two);
+    await act(async () => ref.current!.execute!());
+    const first = screen.getByRole("tab", { name: "Select PER_MARCACION_REG" });
+    const second = screen.getByRole("tab", { name: "Select PER_MARCACION_AUX" });
+    expect(second).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("AUX")).toBeInTheDocument();
+    fireEvent.click(first);
+    expect(first).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("REG")).toBeInTheDocument();
+    expect(screen.queryByText("AUX")).not.toBeInTheDocument();
+  });
+
+  test("Traer todas en una pestaña anterior usa su propio cursor", async () => {
+    vi.spyOn(api, "sqlExecute")
+      .mockResolvedValueOnce(query([["1", "REG"]], true, 1))
+      .mockResolvedValueOnce(query([["2", "AUX"]], false, 2));
+    const fetch = vi.spyOn(api, "sqlFetch").mockResolvedValue({ rows: [["3", "MAS"]], more: false });
+    const { ref } = setup(two);
+    await act(async () => ref.current!.execute!());
+    fireEvent.click(screen.getByRole("tab", { name: "Select PER_MARCACION_REG" }));
+    await act(async () => ref.current!.fetchAllRows!());
+    expect(fetch).toHaveBeenCalledWith("w1", 1, expect.any(Number));
+    expect(screen.getByText("MAS")).toBeInTheDocument();
+  });
+
+  test("ejecutar de nuevo libera los cursores de la ejecución anterior", async () => {
+    vi.spyOn(api, "sqlExecute")
+      .mockResolvedValueOnce(query([["1", "REG"]], true, 1))
+      .mockResolvedValueOnce(query([["2", "AUX"]], false, 2))
+      .mockResolvedValueOnce(query([["9", "NUEVO"]], false, 3));
+    const fetch = vi.spyOn(api, "sqlFetch").mockResolvedValue({ rows: [], more: false });
+    const { ref, view } = setup(two);
+    await act(async () => ref.current!.execute!());
+    act(() => view.dispatch({ selection: { anchor: 3 } }));
+    await act(async () => ref.current!.executeStatement!());
+    expect(fetch).toHaveBeenCalledWith("w1", 1, 0);
+    expect(screen.queryByRole("tab", { name: "Select PER_MARCACION_AUX" })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Select PER_MARCACION_REG" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("rollback deja todas las pestañas sin más filas", async () => {
+    vi.spyOn(api, "sqlExecute")
+      .mockResolvedValueOnce({ ...query([["1", "REG"]], true, 1), transaction: true })
+      .mockResolvedValueOnce({ ...query([["2", "AUX"]], true, 2), transaction: true });
+    vi.spyOn(api, "sqlRollback").mockResolvedValue(false);
+    const { ref } = setup(two);
+    await act(async () => ref.current!.execute!());
+    await act(async () => ref.current!.rollback!());
+    expect(ref.current!.fetchAllRows).toBeUndefined();
+    fireEvent.click(screen.getByRole("tab", { name: "Select PER_MARCACION_REG" }));
+    expect(ref.current!.fetchAllRows).toBeUndefined();
+  });
+});
+
+test("cambiar de pestaña con ediciones pendientes pide confirmar", async () => {
+  const target = {
+    owner: "HR", name: "CLIENTES",
+    columns: [
+      { name: "ID", data_type: "NUMBER", nullable: false, editable: true },
+      { name: "NOMBRE", data_type: "VARCHAR2", nullable: true, editable: true },
+    ],
+  };
+  vi.spyOn(api, "sqlExecute")
+    .mockResolvedValueOnce(query([["1", "Ana"]], false, 1))
+    .mockResolvedValueOnce(query([["7", "Otra"]], false, 2))
+    .mockResolvedValueOnce({
+      result: {
+        kind: "Query", cursor: 3,
+        columns: [
+          { name: ROWID_COLUMN, type_name: "ROWID", numeric: false, lob: false },
+          { name: "ID", type_name: "NUMBER", numeric: true, lob: false },
+          { name: "NOMBRE", type_name: "VARCHAR2(40)", numeric: false, lob: false },
+        ],
+        page: { rows: [["AAA1", "1", "Ana"]], more: false },
+      },
+      elapsed_ms: 1, output: [], transaction: false,
+    });
+  vi.spyOn(api, "sqlEditTarget").mockResolvedValue(target);
+  const { ref } = setup("select id, nombre from clientes;\nselect * from otra;");
+  await act(async () => ref.current!.execute!());
+  fireEvent.click(screen.getByRole("tab", { name: "Select clientes" }));
+  await act(async () => ref.current!.editData!());
+  const grid = screen.getByRole("grid", { name: "Resultados" });
+  fireEvent.doubleClick(within(grid).getAllByRole("gridcell", { name: /^NOMBRE / })[0]);
+  const input = within(grid).getByRole("textbox", { name: "Editar NOMBRE" });
+  fireEvent.change(input, { target: { value: "Ana María" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  fireEvent.click(screen.getByRole("tab", { name: "Select otra" }));
+  expect(confirm).toHaveBeenCalled();
+  expect(screen.getByRole("tab", { name: "Select clientes" })).toHaveAttribute("aria-selected", "true");
+  confirm.mockReturnValue(true);
+  fireEvent.click(screen.getByRole("tab", { name: "Select otra" }));
+  expect(screen.getByRole("tab", { name: "Select otra" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByText("Otra")).toBeInTheDocument();
+});
+
+test("traer filas en una pestaña no muestra el aviso en otra", async () => {
+  vi.spyOn(api, "sqlExecute")
+    .mockResolvedValueOnce(query([["1", "REG"]], true, 1))
+    .mockResolvedValueOnce(query([["2", "AUX"]], false, 2));
+  vi.spyOn(api, "sqlFetch").mockReturnValue(new Promise(() => {}));
+  const { ref } = setup("select * from PER_MARCACION_REG t;\nselect * from PER_MARCACION_AUX t;");
+  await act(async () => ref.current!.execute!());
+  fireEvent.click(screen.getByRole("tab", { name: "Select PER_MARCACION_REG" }));
+  act(() => ref.current!.fetchAllRows!());
+  expect(screen.getByRole("button", { name: /Traer todas/ })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "Select PER_MARCACION_AUX" }));
+  expect(screen.queryByRole("button", { name: /Traer todas/ })).not.toBeInTheDocument();
+});
+
+describe("revisión de pestañas", () => {
+  const two = "select * from PER_MARCACION_REG t;\nselect * from PER_MARCACION_AUX t;";
+
+  test("no se cambia de pestaña mientras se prepara la edición", async () => {
+    vi.spyOn(api, "sqlExecute")
+      .mockResolvedValueOnce(query([["1", "REG"]], false, 1))
+      .mockResolvedValueOnce(query([["2", "AUX"]], false, 2));
+    vi.spyOn(api, "sqlEditTarget").mockReturnValue(new Promise(() => {}));
+    const { ref } = setup("select id, nombre from clientes;\nselect * from otra;");
+    await act(async () => ref.current!.execute!());
+    act(() => { void ref.current!.editData!(); });
+    fireEvent.click(screen.getByRole("tab", { name: "Select clientes" }));
+    expect(screen.getByRole("tab", { name: "Select otra" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("las pestañas que superan el tope de cursores quedan sin más filas", async () => {
+    const source = Array.from({ length: 22 }, (_, i) => `select * from t${i};`).join("\n");
+    const exec = vi.spyOn(api, "sqlExecute");
+    for (let i = 0; i < 22; i += 1) exec.mockResolvedValueOnce(query([[String(i), `T${i}`]], true, i + 1));
+    const { ref } = setup(source);
+    await act(async () => ref.current!.execute!());
+    fireEvent.click(screen.getByRole("tab", { name: "Select t0" }));
+    expect(ref.current!.fetchAllRows).toBeUndefined();
+    fireEvent.click(screen.getByRole("tab", { name: "Select t2" }));
+    expect(ref.current!.fetchAllRows).toBeDefined();
+  });
+
+  test("DESC libera el cursor de su consulta interna", async () => {
+    vi.spyOn(api, "sqlExecute").mockResolvedValue(query([["ID", "NUMBER"]], true, 5));
+    const fetch = vi.spyOn(api, "sqlFetch").mockResolvedValue({ rows: [], more: false });
+    const { ref } = setup("DESC clientes");
+    await act(async () => ref.current!.execute!());
+    expect(fetch).toHaveBeenCalledWith("w1", 5, 0);
+  });
+
+  test("el error de traer filas queda en su pestaña", async () => {
+    vi.spyOn(api, "sqlExecute")
+      .mockResolvedValueOnce(query([["1", "REG"]], true, 1))
+      .mockResolvedValueOnce(query([["2", "AUX"]], false, 2));
+    let fail: (error: unknown) => void = () => {};
+    vi.spyOn(api, "sqlFetch").mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+    const { ref } = setup(two);
+    await act(async () => ref.current!.execute!());
+    fireEvent.click(screen.getByRole("tab", { name: "Select PER_MARCACION_REG" }));
+    act(() => { void ref.current!.fetchAllRows!(); });
+    fireEvent.click(screen.getByRole("tab", { name: "Select PER_MARCACION_AUX" }));
+    await act(async () => { fail({ Db: { code: "ORA-01002", message: "fetch out of sequence", kind: "Other" } }); });
+    expect(screen.queryByText(/ORA-01002/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Select PER_MARCACION_REG" }));
+    expect(screen.getByText(/ORA-01002/)).toBeInTheDocument();
+  });
+});

@@ -6,6 +6,7 @@ export type CommandId =
   | "selectGridRows"
   | "copyGrid"
   | "execute"
+  | "executeStatement"
   | "executeScript"
   | "cancel"
   | "commit"
@@ -77,7 +78,8 @@ export interface Command {
 }
 
 const list: Command[] = [
-  { id: "execute", label: "Ejecutar", keys: "F8", alt: ["Ctrl+Enter"] },
+  { id: "execute", label: "Ejecutar", keys: "F8" },
+  { id: "executeStatement", label: "Ejecutar sentencia", keys: "Ctrl+Enter" },
   { id: "fetchAllRows", label: "Traer todas", keys: "Ctrl+Shift+End" },
   { id: "exportData", label: "Exportar CSV", keys: "Ctrl+Shift+X" },
   { id: "selectGridRows", label: "Seleccionar filas cargadas", keys: "Ctrl+A" },

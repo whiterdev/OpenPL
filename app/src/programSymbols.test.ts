@@ -219,3 +219,21 @@ test("un PRAGMA dentro de AS OBJECT no es un atributo", () => {
   const typeSpec = "CREATE TYPE t_p AS OBJECT (\n  edad NUMBER,\n  MEMBER FUNCTION f RETURN NUMBER,\n  PRAGMA RESTRICT_REFERENCES(f, WNDS)\n);";
   expect(find(programSymbols(typeSpec), "PRAGMA")).toHaveLength(0);
 });
+
+test("cada declaración del paquete sabe dónde empieza y termina", () => {
+  const source = body("  g_total NUMBER := 0;\n  PROCEDURE p(a NUMBER) IS\n  BEGIN\n    NULL;\n  END p;\n  CURSOR c IS SELECT 1 FROM dual;");
+  const slice = (name: string) => {
+    const { range } = one(programSymbols(source), name);
+    return source.slice(range!.from, range!.to);
+  };
+  expect(slice("G_TOTAL")).toBe("g_total NUMBER := 0;");
+  expect(slice("P")).toBe("PROCEDURE p(a NUMBER) IS\n  BEGIN\n    NULL;\n  END p;");
+  expect(slice("C")).toBe("CURSOR c IS SELECT 1 FROM dual;");
+});
+
+test("una rutina sin END termina antes de la línea de la siguiente", () => {
+  const source = body("  PROCEDURE a IS BEGIN IF x THEN NULL; END;\n  PROCEDURE b IS BEGIN NULL; END;");
+  const { range } = one(programSymbols(source), "A");
+  expect(source.slice(range!.from, range!.to)).not.toContain("PROCEDURE b");
+  expect(source.slice(range!.to).startsWith("  PROCEDURE b")).toBe(true);
+});

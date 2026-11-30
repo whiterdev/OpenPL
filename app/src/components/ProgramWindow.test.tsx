@@ -980,3 +980,49 @@ test("Ctrl+clic sin contexto de símbolos igual ubica el cursor", async () => {
   fireEvent.mouseDown(view.contentDOM, { ctrlKey: true, button: 0, clientX: 5, clientY: 5 });
   await waitFor(() => expect(view.state.selection.main.head).toBe(position));
 });
+
+test("Ctrl+Enter compila igual que F8", async () => {
+  const ref = createRef<ProgramActions>();
+  const compile = compiler();
+  render(<ProgramWindow ref={ref} parts={[compiled]} readOnly={false} onDirty={vi.fn()}
+    readCurrentProgram={vi.fn().mockResolvedValue([compiled])} compilationTarget={hrTarget} compile={compile} />);
+  await act(async () => ref.current?.executeStatement?.());
+  expect(compile.run).toHaveBeenCalledWith(compiledStatement);
+});
+
+describe("menú de Estructura", () => {
+  const spec = "PACKAGE PKG_A AS\n  PROCEDURE publico;\nEND;";
+  const body = "PACKAGE BODY PKG_A AS\n  PROCEDURE privado IS\n  BEGIN\n    NULL;\n  END;\n  PROCEDURE publico IS BEGIN NULL; END;\nEND;";
+  const both = [{ ...parts[0], source: spec }, { ...parts[1], source: body }];
+  const openMenu = () => {
+    fireEvent.click(screen.getByRole("tab", { name: /^Body/ }));
+    const outline = within(screen.getByRole("complementary", { name: "Estructura" }));
+    fireEvent.contextMenu(outline.getByRole("button", { name: /privado.*Privado/ }));
+  };
+
+  test("Copiar código copia la rutina privada entera", async () => {
+    const { clipboard } = await import("../api");
+    const write = vi.spyOn(clipboard, "writeText").mockResolvedValue();
+    render(<ProgramWindow readOnly={false} onDirty={vi.fn()} parts={both} />);
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Copiar código" }));
+    expect(write).toHaveBeenCalledWith("PROCEDURE privado IS\n  BEGIN\n    NULL;\n  END;");
+  });
+
+  test("Comentar comenta la rutina y un solo deshacer la restaura", () => {
+    render(<ProgramWindow readOnly={false} onDirty={vi.fn()} parts={both} />);
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Comentar" }));
+    const view = EditorView.findFromDOM(screen.getByRole("textbox", { name: "Body" }).closest<HTMLElement>(".cm-editor")!)!;
+    expect(view.state.doc.toString()).toContain("  -- PROCEDURE privado IS\n  -- BEGIN\n    -- NULL;\n  -- END;");
+    act(() => { undo(view); });
+    expect(view.state.doc.toString()).toBe(body);
+  });
+
+  test("en solo lectura no se puede comentar", () => {
+    render(<ProgramWindow readOnly onDirty={vi.fn()} parts={both} />);
+    openMenu();
+    expect(screen.getByRole("menuitem", { name: "Copiar código" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Comentar" })).not.toBeInTheDocument();
+  });
+});

@@ -6,6 +6,7 @@ use oracle::sql_type::{Clob, Nclob, OracleType, RefCursor, Timestamp, ToSql};
 use oracle::{ColumnInfo, ResultSet, Row, Statement, StatementType};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::io::Read;
 use std::iter::Peekable;
 use std::time::Instant;
@@ -225,14 +226,51 @@ fn read_test_output(
     }
 }
 
-struct OpenCursor {
-    id: u64,
-    rows: Peekable<ResultSet<'static, Row>>,
+/// Cursores abiertos de una sesión, del más viejo al más nuevo. Pasado el tope se cierra el más viejo.
+struct CursorStore<T> {
+    cap: usize,
+    items: VecDeque<(u64, T)>,
 }
 
+impl<T> CursorStore<T> {
+    const fn new(cap: usize) -> Self {
+        Self {
+            cap,
+            items: VecDeque::new(),
+        }
+    }
+
+    fn insert(&mut self, id: u64, item: T) {
+        while self.items.len() >= self.cap {
+            self.items.pop_front();
+        }
+        self.items.push_back((id, item));
+    }
+
+    fn get_mut(&mut self, id: u64) -> Option<&mut T> {
+        self.items
+            .iter_mut()
+            .find(|(open, _)| *open == id)
+            .map(|(_, item)| item)
+    }
+
+    fn remove(&mut self, id: u64) {
+        self.items.retain(|(open, _)| *open != id);
+    }
+
+    fn clear(&mut self) {
+        self.items.clear();
+    }
+}
+
+/// Cursores abiertos a la vez por sesión: uno por pestaña de resultado.
+const MAX_OPEN_CURSORS: usize = 20;
+
+type OpenRows = Peekable<ResultSet<'static, Row>>;
+
 thread_local! {
-    // Cada sesión vive en su propio hilo: este cursor es el de esa sesión.
-    static CURSOR: RefCell<Option<OpenCursor>> = const { RefCell::new(None) };
+    // Cada sesión vive en su propio hilo: estos cursores son los de esa sesión.
+    static CURSORS: RefCell<CursorStore<OpenRows>> = const { RefCell::new(CursorStore::new(MAX_OPEN_CURSORS)) };
     static NEXT_CURSOR: RefCell<u64> = const { RefCell::new(1) };
 }
 
@@ -452,7 +490,6 @@ pub fn execute_with_outputs(
     page_size: usize,
     outputs: &[TestOutputBind],
 ) -> Result<ExecOutcome, DbError> {
-    CURSOR.with(|c| c.borrow_mut().take());
     let params = binds
         .iter()
         .map(bind_param)
@@ -485,7 +522,7 @@ pub fn execute_with_outputs(
             *n
         });
         if page.more {
-            CURSOR.with(|c| *c.borrow_mut() = Some(OpenCursor { id, rows }));
+            CURSORS.with(|c| c.borrow_mut().insert(id, rows));
         }
         ExecResult::Query {
             cursor: id,
@@ -549,24 +586,26 @@ fn failed_outcome(
 
 /// Siguiente página del cursor abierto. Un tamaño de cero libera ese cursor.
 pub fn fetch(cursor: u64, size: usize) -> Result<QueryPage, DbError> {
-    CURSOR.with(|c| {
-        let mut slot = c.borrow_mut();
-        let Some(open) = slot.as_mut().filter(|o| o.id == cursor) else {
-            return Ok(QueryPage {
-                rows: Vec::new(),
-                more: false,
-            });
+    CURSORS.with(|c| {
+        let mut store = c.borrow_mut();
+        let empty = || QueryPage {
+            rows: Vec::new(),
+            more: false,
         };
         if size == 0 {
-            *slot = None;
-            return Ok(QueryPage {
-                rows: Vec::new(),
-                more: false,
-            });
+            store.remove(cursor);
+            return Ok(empty());
         }
-        let page = read_page(&mut open.rows, size, |row| row_cells(&row));
+        // Ya no está: lo cerró el tope de cursores o un rollback. Mejor avisar que cortar las filas.
+        let Some(rows) = store.get_mut(cursor) else {
+            return Err(DbError::from_code(
+                None,
+                "Cursor cerrado. Vuelve a ejecutar con F8.",
+            ));
+        };
+        let page = read_page(rows, size, |row| row_cells(&row));
         if !matches!(&page, Ok(page) if page.more) {
-            *slot = None;
+            store.remove(cursor);
         }
         page
     })
@@ -578,7 +617,7 @@ pub fn commit(conn: &DbConn) -> Result<bool, DbError> {
 }
 
 pub fn rollback(conn: &DbConn) -> Result<bool, DbError> {
-    CURSOR.with(|c| c.borrow_mut().take());
+    CURSORS.with(|c| c.borrow_mut().clear());
     conn.raw().rollback()?;
     in_transaction(conn)
 }
@@ -586,6 +625,37 @@ pub fn rollback(conn: &DbConn) -> Result<bool, DbError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cursor_store_guarda_varios_y_expulsa_el_mas_viejo() {
+        let mut store = CursorStore::new(2);
+        store.insert(1, "a");
+        store.insert(2, "b");
+        assert_eq!(store.get_mut(1), Some(&mut "a"));
+        store.insert(3, "c");
+        assert_eq!(store.get_mut(1), None);
+        assert_eq!(store.get_mut(2), Some(&mut "b"));
+        assert_eq!(store.get_mut(3), Some(&mut "c"));
+    }
+
+    #[test]
+    fn traer_de_un_cursor_cerrado_avisa() {
+        let error = fetch(987_654, 10).unwrap_err();
+        assert_eq!(error.message, "Cursor cerrado. Vuelve a ejecutar con F8.");
+        assert!(fetch(987_654, 0).is_ok());
+    }
+
+    #[test]
+    fn cursor_store_libera_uno_o_todos() {
+        let mut store = CursorStore::new(20);
+        store.insert(1, "a");
+        store.insert(2, "b");
+        store.remove(1);
+        assert_eq!(store.get_mut(1), None);
+        assert_eq!(store.get_mut(2), Some(&mut "b"));
+        store.clear();
+        assert_eq!(store.get_mut(2), None);
+    }
 
     #[test]
     fn tope_lob_cuenta_caracteres_y_respeta_utf8() {
@@ -687,8 +757,8 @@ mod tests {
     }
 
     #[test]
-    fn fetch_sin_cursor_abierto_devuelve_pagina_vacia() {
-        let page = fetch(99, 10).unwrap();
+    fn liberar_un_cursor_que_no_existe_no_falla() {
+        let page = fetch(99, 0).unwrap();
         assert!(page.rows.is_empty() && !page.more);
     }
 }

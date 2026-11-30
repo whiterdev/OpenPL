@@ -43,6 +43,8 @@ export interface ProgramSymbol {
   /** Rutina, cursor o tipo dueño de parámetros y campos. */
   container: string | null;
   query?: string;
+  /** Texto de la declaración entera (rutina hasta su END;, variable o tipo hasta su ;). */
+  range?: SymbolScope;
   /** Rutinas: identifica la misma rutina en spec y body aunque cambien IN o los valores por omisión. */
   key?: string;
 }
@@ -284,6 +286,7 @@ class Analyzer {
       name: nameOf(name),
       from: name.from,
       scope,
+      range: { from: tokens[start].from, to: this.endOf(end) },
       definition: false,
       container: null,
       comment: this.comment(start, end),
@@ -315,6 +318,7 @@ class Analyzer {
     const definitionStart = start + 3;
     const typeName = nameOf(name);
     this.push({
+      range: { from: tokens[start].from, to: this.endOf(end) },
       kind: subtype ? "subtype" : "type",
       name: typeName,
       signature: signatureOf(tokens.slice(start, end)),
@@ -475,6 +479,8 @@ class Analyzer {
       definition,
       container: this.typeName,
       key,
+      // `own` se completa al leer el cuerpo: es el rango de la rutina.
+      range: own,
     };
     this.out.push(symbol);
     for (const [from, to] of items) this.member(from, to, "parameter", routineName, own);
@@ -497,7 +503,8 @@ class Analyzer {
       // Cuerpo sin END (se está escribiendo): sigue en la próxima rutina que empieza una sentencia.
       const next = tokens.findIndex((token, i) => i > stop && routineStarts.has(token.key) && tokens[i - 1]?.key === ";");
       if (next < 0) return tokens.length;
-      own.to = tokens[next].from;
+      // Hasta el inicio de la línea de la rutina siguiente: Comentar no debe tocarla.
+      own.to = this.source.lastIndexOf("\n", tokens[next].from - 1) + 1;
       return next;
     }
     const end = this.statementEnd(closing);

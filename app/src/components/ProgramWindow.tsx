@@ -7,7 +7,9 @@ import { startCompletion } from "@codemirror/autocomplete";
 import { gotoLine } from "@codemirror/search";
 import { findNextMatch, findPrevMatch, openFind, openReplace } from "./EditorSearch";
 import { copyLineDown, deleteLine, indentLess, indentMore, redo, toggleComment, undo } from "@codemirror/commands";
-import { api } from "../api";
+import { api, clipboard } from "../api";
+import { programSymbols } from "../programSymbols";
+import { toggleLineComments } from "../lineComments";
 import { commands, formatKeys, type CommandId } from "../keymap";
 import { describeError, type ObjectInfo, type ProgramPart } from "../types";
 import { editorReference } from "../editorReference";
@@ -22,7 +24,7 @@ import { ProgramComparison, type ComparisonResult } from "./ProgramComparison";
 import { compileStatement, type CompilationTarget } from "../programScript";
 import { programStructure, type DeclarationKind, type ProgramDeclaration } from "../programStructure";
 import { useCompletionCatalog } from "../useCompletionCatalog";
-import { ContextMenu } from "./ContextMenu";
+import { ContextMenu, type ContextItem } from "./ContextMenu";
 import type { SourcePart, SymbolLookup } from "../symbolSources";
 import { editorPart, showSymbolCard, type ContextFor } from "../symbolHover";
 
@@ -129,6 +131,8 @@ export function ProgramWindow({
   const [objectMenu, setObjectMenu] = useState<(ObjectRequest & { id: number; part: number; position: number }) | null>(null);
   const [declarationMenu, setDeclarationMenu] = useState<{ title: string; x: number; y: number; targets: NavigationTarget[] } | null>(null);
   const [routineMenu, setRoutineMenu] = useState<{ name: string; x: number; y: number } | null>(null);
+  const [outlineMenu, setOutlineMenu] = useState<{ entry: ProgramDeclaration; index: number; x: number; y: number } | null>(null);
+  const closeOutlineMenu = useCallback(() => setOutlineMenu(null), []);
   const closeRoutineMenu = useCallback(() => setRoutineMenu(null), []);
   const [description, setDescription] = useState<{ object: ObjectInfo; sessionId: string; id: number } | null>(null);
   const [outlineWidth, setOutlineWidthState] = useState(storedOutlineWidth);
@@ -270,6 +274,31 @@ export function ProgramWindow({
     closeDeclarationMenu();
     setRoutineMenu({ name: entry.name, x, y });
   }
+  /** Probar, Copiar código y Comentar/Descomentar para una entrada de Estructura. */
+  function outlineItems(entry: ProgramDeclaration, index: number): ContextItem[] {
+    const view = views.current[index];
+    const text = view?.state.doc.toString() ?? parts[index].source;
+    const range = programSymbols(text).find((symbol) => symbol.from === entry.from && symbol.range)?.range;
+    const items: ContextItem[] = [];
+    if (onTestRoutine && canTest(entry, index)) {
+      items.push({ label: "Probar", keys: commands.test.keys, run: () => onTestRoutine(entry.name, outlineMenu?.x ?? 0, outlineMenu?.y ?? 0) });
+    }
+    if (!range) return items;
+    items.push({
+      label: "Copiar código",
+      run: () => void clipboard.writeText(text.slice(range.from, range.to)).catch((error) => setMessage(describeError(error).message)),
+    });
+    if (!readOnly && view) {
+      const { changes, commented } = toggleLineComments(text, range.from, range.to);
+      items.push({
+        label: commented ? "Descomentar" : "Comentar",
+        // Una sola transacción: un Ctrl+Z lo deshace.
+        run: () => view.dispatch({ changes, userEvent: "input" }),
+      });
+    }
+    return items;
+  }
+
   function routineAt(index: number, position: number) {
     const { texts, first, second, keys } = structureNow();
     return (index === 0 ? first : second).find((entry) =>
@@ -524,6 +553,7 @@ export function ProgramWindow({
     unfoldBlock: runInEditor(unfoldCode),
     compareProgram: readCurrentProgram ? () => void compare() : undefined,
     execute: canCompile ? () => void compileActive() : undefined,
+    executeStatement: canCompile ? () => void compileActive() : undefined,
     cancel: canCompile ? stopCompilation : undefined,
     test: onTestRoutine ? runInEditor((view) => {
       const position = view.state.selection.main.head;
@@ -613,10 +643,13 @@ export function ProgramWindow({
             return (
               <button key={entry.from} type="button" title={`${KIND_BADGES[entry.kind].label} · ${entry.label}`}
                 aria-label={[KIND_BADGES[entry.kind].label, entry.label, visibility].filter(Boolean).join(" ")}
-                onContextMenu={canTest(entry, selected) ? (event) => {
+                onContextMenu={(event) => {
                   event.preventDefault();
-                  openRoutineMenu(entry, event.clientX, event.clientY);
-                } : undefined}
+                  closeObjectMenu();
+                  closeDeclarationMenu();
+                  closeRoutineMenu();
+                  setOutlineMenu({ entry, index: selected, x: event.clientX, y: event.clientY });
+                }}
                 onClick={() => navigateAt(selected, entry.from)}>
                 <span className={`decl-badge decl-${entry.kind}`} aria-hidden>{KIND_BADGES[entry.kind].letter}</span>
                 <span className="program-outline-name">{entry.label}</span>
@@ -716,6 +749,10 @@ export function ProgramWindow({
           navigation={navigationMenuItems((goal) => void goTo(goal, objectMenu.part, objectMenu.position))}
           onMessage={setMessage}
           onDescribe={(object) => setDescription({ object, sessionId: catalog.sessionId, id: objectMenu.id })} />
+      )}
+      {active && outlineMenu && (
+        <ContextMenu x={outlineMenu.x} y={outlineMenu.y} label={outlineMenu.entry.label} onClose={closeOutlineMenu}
+          items={outlineItems(outlineMenu.entry, outlineMenu.index)} />
       )}
       {active && routineMenu && onTestRoutine && (
         <ContextMenu x={routineMenu.x} y={routineMenu.y} label={routineMenu.name} onClose={closeRoutineMenu}
