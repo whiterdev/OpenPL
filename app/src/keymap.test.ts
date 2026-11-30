@@ -265,15 +265,18 @@ describe("keymap", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
-  test("Ctrl Y rehace y Ctrl Enter ejecuta como alias", () => {
+  test("Ctrl Y rehace y Ctrl Enter ejecuta la sentencia del cursor", () => {
     expect(commands.redo.alt).toEqual(["Ctrl+Y"]);
-    expect(commands.execute.alt).toEqual(["Ctrl+Enter"]);
+    expect(commands.execute.alt).toBeUndefined();
+    expect(commands.executeStatement.keys).toBe("Ctrl+Enter");
     const redo = vi.fn();
     expect(handleShortcut(key("Ctrl+Y"), { redo })).toBe(true);
     expect(redo).toHaveBeenCalled();
     const execute = vi.fn();
-    expect(handleShortcut(key("Ctrl+Enter"), { execute })).toBe(true);
-    expect(execute).toHaveBeenCalled();
+    const executeStatement = vi.fn();
+    expect(handleShortcut(key("Ctrl+Enter"), { execute, executeStatement })).toBe(true);
+    expect(executeStatement).toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
   });
 
   test("comandos nuevos con sus teclas", () => {

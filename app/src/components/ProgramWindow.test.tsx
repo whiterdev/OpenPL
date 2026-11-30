@@ -980,3 +980,12 @@ test("Ctrl+clic sin contexto de símbolos igual ubica el cursor", async () => {
   fireEvent.mouseDown(view.contentDOM, { ctrlKey: true, button: 0, clientX: 5, clientY: 5 });
   await waitFor(() => expect(view.state.selection.main.head).toBe(position));
 });
+
+test("Ctrl+Enter compila igual que F8", async () => {
+  const ref = createRef<ProgramActions>();
+  const compile = compiler();
+  render(<ProgramWindow ref={ref} parts={[compiled]} readOnly={false} onDirty={vi.fn()}
+    readCurrentProgram={vi.fn().mockResolvedValue([compiled])} compilationTarget={hrTarget} compile={compile} />);
+  await act(async () => ref.current?.executeStatement?.());
+  expect(compile.run).toHaveBeenCalledWith(compiledStatement);
+});

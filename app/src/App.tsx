@@ -86,6 +86,7 @@ const SqlWindow = lazy(() =>
 const quoteName = (name: string) => `"${name.replace(/"/g, '""')}"`;
 const TAB_DRAG_TYPE = "application/x-openpl-tab";
 const sqlTabActions = [
+  "executeStatement",
   "execute",
   "showSymbolCard",
   "goToDefinition",
@@ -271,7 +272,7 @@ export default function App() {
               (program.sql!.transaction && !program.sql!.busy),
           )
           .map((id) => [id, () => {
-            if (id === "execute" && states[program.sql!.sessionId] === "Disconnected") {
+            if ((id === "execute" || id === "executeStatement") && states[program.sql!.sessionId] === "Disconnected") {
               reconnectSqlButton.current?.focus();
               showNotice(reconnectErrors[program.sql!.sessionId] ?? "Sesión desconectada");
               return;
@@ -298,6 +299,7 @@ export default function App() {
         "compareProgram",
         "test",
         "execute",
+        "executeStatement",
         "cancel",
         "goToLine",
         "find",
@@ -321,7 +323,7 @@ export default function App() {
         if (id === "test") return !!program.object && !!editorConnection;
         if (id === "compareProgram")
           return !!program.object && !!editorConnection;
-        if (id === "execute" || id === "cancel")
+        if (id === "execute" || id === "executeStatement" || id === "cancel")
           return !!program.object && !!editorConnection && !program.readOnly;
         if (id === "spec" || id === "body" || id === "sideBySide")
           return program.parts.length === 2;
@@ -1168,6 +1170,7 @@ export default function App() {
         run("reconnect"),
         "sep",
         run("execute"),
+        run("executeStatement"),
         run("executeScript"),
         run("cancel"),
         "sep",

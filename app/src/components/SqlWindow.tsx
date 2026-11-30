@@ -870,7 +870,9 @@ export function SqlWindow({
   const actions: ProgramActions = {
     hasPending: () => count > 0,
     explainPlan: command ? undefined : () => void explain(),
-    execute: command ? undefined : () => void run(targets().list),
+    // Sin selección, F8 ejecuta todas las sentencias; Ctrl+Enter, solo la del cursor.
+    execute: command ? undefined : () => void run(targets(true).list),
+    executeStatement: command ? undefined : () => void run(targets().list),
     executeScript: command ? undefined : () => void run(targets(true).list),
     exportData: !command && grid && !editSession && !busy ? () => void exportRows(grid) : undefined,
     fetchAllRows: !command && grid?.more && !busy ? () => void fetchAll() : undefined,

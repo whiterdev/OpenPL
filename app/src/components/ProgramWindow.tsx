@@ -524,6 +524,7 @@ export function ProgramWindow({
     unfoldBlock: runInEditor(unfoldCode),
     compareProgram: readCurrentProgram ? () => void compare() : undefined,
     execute: canCompile ? () => void compileActive() : undefined,
+    executeStatement: canCompile ? () => void compileActive() : undefined,
     cancel: canCompile ? stopCompilation : undefined,
     test: onTestRoutine ? runInEditor((view) => {
       const position = view.state.selection.main.head;

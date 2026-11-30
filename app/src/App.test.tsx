@@ -439,7 +439,7 @@ test("compara el programa en su sesión aunque el explorador cambie de conexión
   expect(
     session.queryByRole("menuitem", { name: /Preparar compilación/ }),
   ).not.toBeInTheDocument();
-  expect(session.getByRole("menuitem", { name: /^Ejecutar(?! script)/ })).toBeEnabled();
+  expect(session.getByRole("menuitem", { name: /^Ejecutar(?! script| sentencia)/ })).toBeEnabled();
   fireEvent.keyDown(document, { key: "Escape" });
   fireEvent.keyDown(window, { key: "d", altKey: true, shiftKey: true });
   expect(await screen.findByText("Sin diferencias de texto")).toBeInTheDocument();

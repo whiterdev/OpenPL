@@ -893,3 +893,25 @@ test("F12 no salta si el cursor se movió mientras se resolvía", async () => {
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(openObject).not.toHaveBeenCalled();
 });
+
+describe("F8 y Ctrl+Enter", () => {
+  const done = { result: { kind: "Done" as const, message: "1 fila insertada" }, elapsed_ms: 1, output: [], transaction: true };
+  const source = "INSERT INTO t VALUES (1);\nINSERT INTO t VALUES (2);";
+
+  test("F8 sin selección ejecuta todas las sentencias", async () => {
+    const execute = vi.spyOn(api, "sqlExecute").mockResolvedValue(done);
+    const { ref, view } = setup(source);
+    act(() => view.dispatch({ selection: { anchor: 3 } }));
+    await act(async () => ref.current!.execute!());
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
+
+  test("Ctrl+Enter ejecuta solo la sentencia del cursor", async () => {
+    const execute = vi.spyOn(api, "sqlExecute").mockResolvedValue(done);
+    const { ref, view } = setup(source);
+    act(() => view.dispatch({ selection: { anchor: 3 } }));
+    await act(async () => ref.current!.executeStatement!());
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute.mock.calls[0][1]).toBe("INSERT INTO t VALUES (1)");
+  });
+});
