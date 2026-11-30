@@ -230,3 +230,10 @@ test("cada declaración del paquete sabe dónde empieza y termina", () => {
   expect(slice("P")).toBe("PROCEDURE p(a NUMBER) IS\n  BEGIN\n    NULL;\n  END p;");
   expect(slice("C")).toBe("CURSOR c IS SELECT 1 FROM dual;");
 });
+
+test("una rutina sin END termina antes de la línea de la siguiente", () => {
+  const source = body("  PROCEDURE a IS BEGIN IF x THEN NULL; END;\n  PROCEDURE b IS BEGIN NULL; END;");
+  const { range } = one(programSymbols(source), "A");
+  expect(source.slice(range!.from, range!.to)).not.toContain("PROCEDURE b");
+  expect(source.slice(range!.to).startsWith("  PROCEDURE b")).toBe(true);
+});

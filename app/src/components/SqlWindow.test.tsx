@@ -1033,3 +1033,56 @@ test("traer filas en una pestaña no muestra el aviso en otra", async () => {
   fireEvent.click(screen.getByRole("tab", { name: "Select PER_MARCACION_AUX" }));
   expect(screen.queryByRole("button", { name: /Traer todas/ })).not.toBeInTheDocument();
 });
+
+describe("revisión de pestañas", () => {
+  const two = "select * from PER_MARCACION_REG t;\nselect * from PER_MARCACION_AUX t;";
+
+  test("no se cambia de pestaña mientras se prepara la edición", async () => {
+    vi.spyOn(api, "sqlExecute")
+      .mockResolvedValueOnce(query([["1", "REG"]], false, 1))
+      .mockResolvedValueOnce(query([["2", "AUX"]], false, 2));
+    vi.spyOn(api, "sqlEditTarget").mockReturnValue(new Promise(() => {}));
+    const { ref } = setup("select id, nombre from clientes;\nselect * from otra;");
+    await act(async () => ref.current!.execute!());
+    act(() => { void ref.current!.editData!(); });
+    fireEvent.click(screen.getByRole("tab", { name: "Select clientes" }));
+    expect(screen.getByRole("tab", { name: "Select otra" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("las pestañas que superan el tope de cursores quedan sin más filas", async () => {
+    const source = Array.from({ length: 22 }, (_, i) => `select * from t${i};`).join("\n");
+    const exec = vi.spyOn(api, "sqlExecute");
+    for (let i = 0; i < 22; i += 1) exec.mockResolvedValueOnce(query([[String(i), `T${i}`]], true, i + 1));
+    const { ref } = setup(source);
+    await act(async () => ref.current!.execute!());
+    fireEvent.click(screen.getByRole("tab", { name: "Select t0" }));
+    expect(ref.current!.fetchAllRows).toBeUndefined();
+    fireEvent.click(screen.getByRole("tab", { name: "Select t2" }));
+    expect(ref.current!.fetchAllRows).toBeDefined();
+  });
+
+  test("DESC libera el cursor de su consulta interna", async () => {
+    vi.spyOn(api, "sqlExecute").mockResolvedValue(query([["ID", "NUMBER"]], true, 5));
+    const fetch = vi.spyOn(api, "sqlFetch").mockResolvedValue({ rows: [], more: false });
+    const { ref } = setup("DESC clientes");
+    await act(async () => ref.current!.execute!());
+    expect(fetch).toHaveBeenCalledWith("w1", 5, 0);
+  });
+
+  test("el error de traer filas queda en su pestaña", async () => {
+    vi.spyOn(api, "sqlExecute")
+      .mockResolvedValueOnce(query([["1", "REG"]], true, 1))
+      .mockResolvedValueOnce(query([["2", "AUX"]], false, 2));
+    let fail: (error: unknown) => void = () => {};
+    vi.spyOn(api, "sqlFetch").mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+    const { ref } = setup(two);
+    await act(async () => ref.current!.execute!());
+    fireEvent.click(screen.getByRole("tab", { name: "Select PER_MARCACION_REG" }));
+    act(() => { void ref.current!.fetchAllRows!(); });
+    fireEvent.click(screen.getByRole("tab", { name: "Select PER_MARCACION_AUX" }));
+    await act(async () => { fail({ Db: { code: "ORA-01002", message: "fetch out of sequence", kind: "Other" } }); });
+    expect(screen.queryByText(/ORA-01002/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Select PER_MARCACION_REG" }));
+    expect(screen.getByText(/ORA-01002/)).toBeInTheDocument();
+  });
+});

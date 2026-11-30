@@ -596,8 +596,12 @@ pub fn fetch(cursor: u64, size: usize) -> Result<QueryPage, DbError> {
             store.remove(cursor);
             return Ok(empty());
         }
+        // Ya no está: lo cerró el tope de cursores o un rollback. Mejor avisar que cortar las filas.
         let Some(rows) = store.get_mut(cursor) else {
-            return Ok(empty());
+            return Err(DbError::from_code(
+                None,
+                "Cursor cerrado. Vuelve a ejecutar con F8.",
+            ));
         };
         let page = read_page(rows, size, |row| row_cells(&row));
         if !matches!(&page, Ok(page) if page.more) {
@@ -632,6 +636,13 @@ mod tests {
         assert_eq!(store.get_mut(1), None);
         assert_eq!(store.get_mut(2), Some(&mut "b"));
         assert_eq!(store.get_mut(3), Some(&mut "c"));
+    }
+
+    #[test]
+    fn traer_de_un_cursor_cerrado_avisa() {
+        let error = fetch(987_654, 10).unwrap_err();
+        assert_eq!(error.message, "Cursor cerrado. Vuelve a ejecutar con F8.");
+        assert!(fetch(987_654, 0).is_ok());
     }
 
     #[test]
@@ -746,8 +757,8 @@ mod tests {
     }
 
     #[test]
-    fn fetch_sin_cursor_abierto_devuelve_pagina_vacia() {
-        let page = fetch(99, 10).unwrap();
+    fn liberar_un_cursor_que_no_existe_no_falla() {
+        let page = fetch(99, 0).unwrap();
         assert!(page.rows.is_empty() && !page.more);
     }
 }
