@@ -915,3 +915,121 @@ describe("F8 y Ctrl+Enter", () => {
     expect(execute.mock.calls[0][1]).toBe("INSERT INTO t VALUES (1)");
   });
 });
+
+describe("una pestaña por resultado", () => {
+  const two = "select * from PER_MARCACION_REG t;\n\nselect * from PER_MARCACION_AUX t;";
+
+  test("cada SELECT abre su pestaña y queda activa la última", async () => {
+    vi.spyOn(api, "sqlExecute")
+      .mockResolvedValueOnce(query([["1", "REG"]], false, 1))
+      .mockResolvedValueOnce(query([["2", "AUX"]], false, 2));
+    const { ref } = setup(two);
+    await act(async () => ref.current!.execute!());
+    const first = screen.getByRole("tab", { name: "Select PER_MARCACION_REG" });
+    const second = screen.getByRole("tab", { name: "Select PER_MARCACION_AUX" });
+    expect(second).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("AUX")).toBeInTheDocument();
+    fireEvent.click(first);
+    expect(first).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("REG")).toBeInTheDocument();
+    expect(screen.queryByText("AUX")).not.toBeInTheDocument();
+  });
+
+  test("Traer todas en una pestaña anterior usa su propio cursor", async () => {
+    vi.spyOn(api, "sqlExecute")
+      .mockResolvedValueOnce(query([["1", "REG"]], true, 1))
+      .mockResolvedValueOnce(query([["2", "AUX"]], false, 2));
+    const fetch = vi.spyOn(api, "sqlFetch").mockResolvedValue({ rows: [["3", "MAS"]], more: false });
+    const { ref } = setup(two);
+    await act(async () => ref.current!.execute!());
+    fireEvent.click(screen.getByRole("tab", { name: "Select PER_MARCACION_REG" }));
+    await act(async () => ref.current!.fetchAllRows!());
+    expect(fetch).toHaveBeenCalledWith("w1", 1, expect.any(Number));
+    expect(screen.getByText("MAS")).toBeInTheDocument();
+  });
+
+  test("ejecutar de nuevo libera los cursores de la ejecución anterior", async () => {
+    vi.spyOn(api, "sqlExecute")
+      .mockResolvedValueOnce(query([["1", "REG"]], true, 1))
+      .mockResolvedValueOnce(query([["2", "AUX"]], false, 2))
+      .mockResolvedValueOnce(query([["9", "NUEVO"]], false, 3));
+    const fetch = vi.spyOn(api, "sqlFetch").mockResolvedValue({ rows: [], more: false });
+    const { ref, view } = setup(two);
+    await act(async () => ref.current!.execute!());
+    act(() => view.dispatch({ selection: { anchor: 3 } }));
+    await act(async () => ref.current!.executeStatement!());
+    expect(fetch).toHaveBeenCalledWith("w1", 1, 0);
+    expect(screen.queryByRole("tab", { name: "Select PER_MARCACION_AUX" })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Select PER_MARCACION_REG" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("rollback deja todas las pestañas sin más filas", async () => {
+    vi.spyOn(api, "sqlExecute")
+      .mockResolvedValueOnce({ ...query([["1", "REG"]], true, 1), transaction: true })
+      .mockResolvedValueOnce({ ...query([["2", "AUX"]], true, 2), transaction: true });
+    vi.spyOn(api, "sqlRollback").mockResolvedValue(false);
+    const { ref } = setup(two);
+    await act(async () => ref.current!.execute!());
+    await act(async () => ref.current!.rollback!());
+    expect(ref.current!.fetchAllRows).toBeUndefined();
+    fireEvent.click(screen.getByRole("tab", { name: "Select PER_MARCACION_REG" }));
+    expect(ref.current!.fetchAllRows).toBeUndefined();
+  });
+});
+
+test("cambiar de pestaña con ediciones pendientes pide confirmar", async () => {
+  const target = {
+    owner: "HR", name: "CLIENTES",
+    columns: [
+      { name: "ID", data_type: "NUMBER", nullable: false, editable: true },
+      { name: "NOMBRE", data_type: "VARCHAR2", nullable: true, editable: true },
+    ],
+  };
+  vi.spyOn(api, "sqlExecute")
+    .mockResolvedValueOnce(query([["1", "Ana"]], false, 1))
+    .mockResolvedValueOnce(query([["7", "Otra"]], false, 2))
+    .mockResolvedValueOnce({
+      result: {
+        kind: "Query", cursor: 3,
+        columns: [
+          { name: ROWID_COLUMN, type_name: "ROWID", numeric: false, lob: false },
+          { name: "ID", type_name: "NUMBER", numeric: true, lob: false },
+          { name: "NOMBRE", type_name: "VARCHAR2(40)", numeric: false, lob: false },
+        ],
+        page: { rows: [["AAA1", "1", "Ana"]], more: false },
+      },
+      elapsed_ms: 1, output: [], transaction: false,
+    });
+  vi.spyOn(api, "sqlEditTarget").mockResolvedValue(target);
+  const { ref } = setup("select id, nombre from clientes;\nselect * from otra;");
+  await act(async () => ref.current!.execute!());
+  fireEvent.click(screen.getByRole("tab", { name: "Select clientes" }));
+  await act(async () => ref.current!.editData!());
+  const grid = screen.getByRole("grid", { name: "Resultados" });
+  fireEvent.doubleClick(within(grid).getAllByRole("gridcell", { name: /^NOMBRE / })[0]);
+  const input = within(grid).getByRole("textbox", { name: "Editar NOMBRE" });
+  fireEvent.change(input, { target: { value: "Ana María" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  fireEvent.click(screen.getByRole("tab", { name: "Select otra" }));
+  expect(confirm).toHaveBeenCalled();
+  expect(screen.getByRole("tab", { name: "Select clientes" })).toHaveAttribute("aria-selected", "true");
+  confirm.mockReturnValue(true);
+  fireEvent.click(screen.getByRole("tab", { name: "Select otra" }));
+  expect(screen.getByRole("tab", { name: "Select otra" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByText("Otra")).toBeInTheDocument();
+});
+
+test("traer filas en una pestaña no muestra el aviso en otra", async () => {
+  vi.spyOn(api, "sqlExecute")
+    .mockResolvedValueOnce(query([["1", "REG"]], true, 1))
+    .mockResolvedValueOnce(query([["2", "AUX"]], false, 2));
+  vi.spyOn(api, "sqlFetch").mockReturnValue(new Promise(() => {}));
+  const { ref } = setup("select * from PER_MARCACION_REG t;\nselect * from PER_MARCACION_AUX t;");
+  await act(async () => ref.current!.execute!());
+  fireEvent.click(screen.getByRole("tab", { name: "Select PER_MARCACION_REG" }));
+  act(() => ref.current!.fetchAllRows!());
+  expect(screen.getByRole("button", { name: /Traer todas/ })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "Select PER_MARCACION_AUX" }));
+  expect(screen.queryByRole("button", { name: /Traer todas/ })).not.toBeInTheDocument();
+});

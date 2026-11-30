@@ -205,3 +205,13 @@ export function statementAt(
   for (const statement of list) if (statement.from <= position) found = statement;
   return found;
 }
+
+const tableName = String.raw`(?:"[^"]+"|[\p{L}_$#][\p{L}\p{N}_$#]*)`;
+const firstFrom = new RegExp(String.raw`\bfrom\s+(${tableName}(?:\s*\.\s*${tableName})?)`, "iu");
+
+/** Nombre de la pestaña de un resultado: "Select tabla" (primera del FROM, como está escrita) o "Consulta N". */
+export function resultTitle(sql: string, index: number): string {
+  const text = sql.trim();
+  const from = /^select\b/i.test(text) ? firstFrom.exec(text) : null;
+  return from ? `Select ${from[1].replace(/\s+/g, "")}` : `Consulta ${index + 1}`;
+}

@@ -25,7 +25,7 @@ import { editableQuery, ROWID_COLUMN } from "../sqlEdit";
 import { appliedRows, buildChanges, emptyPending, pendingCount, pendingDiscardMessage, type Cell, type Pending } from "../gridEdits";
 import { copyGridCells, withBom } from "../gridSelection";
 import { ResultGrid, type CellPosition, type RowStatus } from "./ResultGrid";
-import { splitScript, statementAt, type ScriptStatement } from "../sqlScript";
+import { resultTitle, splitScript, statementAt, type ScriptStatement } from "../sqlScript";
 import { applySubstitutions, assignedBinds, findVariables } from "../sqlBinds";
 import type { CompletionCatalog } from "../programCompletion";
 import { ProgramEditor, type EditorMarker } from "./ProgramEditor";
@@ -94,7 +94,21 @@ interface HistoryEntry {
 }
 
 type Tab = "variables" | "results" | "output" | "history" | "plan";
-const RESULT_TABS = [["results", "Resultados"], ["output", "Salida"], ["history", "Historial"]] as const;
+
+/** Pestaña de la barra de resultados; `result` es el índice de la pestaña de resultado que muestra. */
+interface TabEntry {
+  key: string;
+  tab: Tab;
+  label: string;
+  result?: number;
+}
+
+/** Resultado de un SELECT de la última ejecución, con su propio cursor. */
+interface ResultTab {
+  title: string;
+  grid: Grid;
+  query: { sql: string; binds: BindValue[] };
+}
 const EDITOR_SHARE = { initial: 70, min: 20, max: 85, step: 4 };
 const clampEditorShare = (share: number) => Math.max(EDITOR_SHARE.min, Math.min(EDITOR_SHARE.max, Math.round(share)));
 const FETCH_ALL = 1000;
@@ -163,11 +177,45 @@ export function SqlWindow({
   const [plan, setPlan] = useState<ExplainPlan | null>(null);
   const [planSelection, setPlanSelection] = useState<CellPosition | null>(null);
   const [planning, setPlanning] = useState(false);
-  const tabs: readonly (readonly [Tab, string])[] = [
-    ...(hasTestVariables ? [["variables", "Variables"] as const] : []),
-    ...RESULT_TABS, ...(plan ? [["plan", "Plan"] as const] : []),
+  const [results, setResults] = useState<ResultTab[]>([]);
+  const [activeResult, setActiveResult] = useState(0);
+  const resultsRef = useRef(results);
+  resultsRef.current = results;
+  const activeResultRef = useRef(activeResult);
+  activeResultRef.current = activeResult;
+  const grid = results[activeResult]?.grid ?? null;
+  const fetchingHere = (cursor: number | undefined) => fetching && fetchingCursor === cursor;
+  const activeQuery = results[activeResult]?.query ?? null;
+  /** Aplica `update` a la grilla de cada pestaña; las que no corresponden la devuelven igual. */
+  const updateGrids = (update: (current: Grid) => Grid) =>
+    setResults((current) => current.map((result) => ({ ...result, grid: update(result.grid) })));
+  const replaceActiveGrid = (next: Grid) =>
+    setResults((current) => current.map((result, index) => index === activeResultRef.current ? { ...result, grid: next } : result));
+  const tabs: TabEntry[] = [
+    ...(hasTestVariables ? [{ key: "variables", tab: "variables" as const, label: "Variables" }] : []),
+    ...(results.length
+      ? results.map((result, index) => ({ key: `result-${index}`, tab: "results" as const, label: result.title, result: index }))
+      : [{ key: "results", tab: "results" as const, label: "Resultados" }]),
+    { key: "output", tab: "output", label: "Salida" },
+    { key: "history", tab: "history", label: "Historial" },
+    ...(plan ? [{ key: "plan", tab: "plan" as const, label: "Plan" }] : []),
   ];
-  const [grid, setGrid] = useState<Grid | null>(null);
+  const isSelectedTab = (entry: TabEntry) =>
+    tab === entry.tab && (entry.result === undefined || entry.result === activeResult);
+  /** Activa la pestaña; pasar a otro resultado con ediciones pendientes pide confirmar. */
+  function selectTab(entry: TabEntry): boolean {
+    if (entry.result !== undefined && entry.result !== activeResult) {
+      if (pendingCount(pending) && !window.confirm(pendingDiscardMessage(pendingCount(pending)))) return false;
+      setEditSession(null);
+      setPending(emptyPending());
+      setConflicts(null);
+      setSelected(null);
+      setFetchError(null);
+      setActiveResult(entry.result);
+    }
+    setTab(entry.tab);
+    return true;
+  }
   const [summary, setSummary] = useState<string | null>(null);
   const { lines, omitted: omittedLines, append, flush: flushOutput, clear: clearOutput } =
     useLineBuffer<OutputLine>(command ? 2000 : 10000);
@@ -195,6 +243,8 @@ export function SqlWindow({
   const draft = useMemo(() => routine && routineDraft(routine.path, routine.signature, routine.overloaded, omitted), [routine, omitted]);
   const declaredOutputs = draft?.outputs ?? testSettings?.outputs;
   const [fetching, setFetching] = useState(false);
+  // Cursor de la pestaña que está trayendo filas; las demás no muestran el aviso.
+  const [fetchingCursor, setFetchingCursor] = useState<number | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [editorShare, setEditorShare] = useState(EDITOR_SHARE.initial);
@@ -205,7 +255,6 @@ export function SqlWindow({
   const saved = useRef(initialSql);
   const fileName = useRef<string | null>(testSettings?.fileName ?? null);
   const started = useRef(false);
-  const lastQueryRef = useRef<{ sql: string; binds: BindValue[] } | null>(null);
   const [editSession, setEditSession] = useState<EditSession | null>(null);
   const [pending, setPending] = useState<Pending>(emptyPending);
   const count = pendingCount(pending);
@@ -360,6 +409,7 @@ export function SqlWindow({
     setRunning(true);
     let startedSql = false;
     let lastQuery = false;
+    let produced = 0;
     let productionApproved = environment !== "prod";
     const promptedBinds = new Map<string, string>();
     const ask: SqlplusCtx["ask"] = io?.ask ?? (async (name) => {
@@ -383,10 +433,7 @@ export function SqlWindow({
       const context: SqlplusCtx = {
         print: (line, kind) => appendLine(kind ?? "info", line),
         ask,
-        query: (sql, binds = []) => {
-          setGrid((current) => current?.more ? { ...current, more: false } : current);
-          return api.sqlExecute(sessionId, sql, binds);
-        },
+        query: (sql, binds = []) => api.sqlExecute(sessionId, sql, binds),
         readFile: api.readScriptFile,
         writeFile: api.writeSpoolFile,
         runScript: async (source, child) => {
@@ -441,6 +488,13 @@ export function SqlWindow({
         }
         if (!startedSql) {
           startedSql = true;
+          // Una ejecución nueva reemplaza las pestañas: sus cursores abiertos se liberan.
+          for (const previous of resultsRef.current) {
+            if (previous.grid.more) void api.sqlFetch(sessionId, previous.grid.cursor, 0).catch(() => {});
+          }
+          resultsRef.current = [];
+          setResults([]);
+          setActiveResult(0);
           setEditSession(null);
           setPending(emptyPending());
           setConflicts(null);
@@ -449,11 +503,9 @@ export function SqlWindow({
         let outcome: ExecOutcome;
         try {
           setFetchError(null);
-          setGrid((current) => current?.more ? { ...current, more: false } : current);
           outcome = await (outputs.length
             ? api.sqlExecute(sessionId, sql, binds, undefined, outputs)
             : api.sqlExecute(sessionId, sql, binds));
-          if (outcome.result.kind === "Query") lastQueryRef.current = { sql, binds };
           if (outcome.result.kind === "Failed") {
             if (sqlplus.settings.serveroutput) outcome.output.forEach((line) => log("output", line));
             onTransaction(outcome.transaction);
@@ -508,7 +560,13 @@ export function SqlWindow({
             }
             if (stopFetchRef.current) return false;
           } else {
-            setGrid(result);
+            const index = produced++;
+            const entry: ResultTab = { title: resultTitle(sql, index), grid: result, query: { sql, binds } };
+            // Las refs al día: Editar datos lee el resultado justo después de ejecutar.
+            resultsRef.current = [...resultsRef.current, entry];
+            activeResultRef.current = index;
+            setResults((current) => [...current, entry]);
+            setActiveResult(index);
             if (exportQuery) await exportRows(result);
           }
           lastQuery = true;
@@ -539,10 +597,11 @@ export function SqlWindow({
     setSelected(null);
     setNotice("");
     const cursor = result.cursor;
+    setFetchingCursor(cursor);
     let received = result.rows.length;
     const exported = forExport ? [...result.rows] : [];
     const stopped = () => {
-      setGrid((current) => current?.cursor === cursor ? { ...current, more: false } : current);
+      updateGrids((current) => current.cursor === cursor ? { ...current, more: false } : current);
       setNotice(`Traer todas detenido. ${received === 1 ? "Se conserva 1 fila" : `Se conservan ${received} filas`}.`);
     };
     try {
@@ -551,7 +610,7 @@ export function SqlWindow({
         const page = await api.sqlFetch(sessionId, cursor, FETCH_ALL);
         received += page.rows.length;
         if (forExport) exported.push(...page.rows);
-        setGrid((current) => current?.cursor === cursor
+        updateGrids((current) => current.cursor === cursor
           ? { ...current, rows: [...current.rows, ...page.rows], more: page.more }
           : current);
         more = page.more;
@@ -566,12 +625,13 @@ export function SqlWindow({
       }
       const message = detail.code && !detail.message.startsWith(detail.code)
         ? `${detail.code} ${detail.message}` : detail.message;
-      setGrid((current) => current?.cursor === cursor ? { ...current, more: false } : current);
+      updateGrids((current) => current.cursor === cursor ? { ...current, more: false } : current);
       setFetchError(`${message} · Reejecuta con F8`);
       log("error", message);
     } finally {
       fetchingRef.current = false;
       setFetching(false);
+      setFetchingCursor(null);
     }
   }
 
@@ -593,7 +653,7 @@ export function SqlWindow({
     if (running || applying || fetchingRef.current) return;
     try {
       const open = action === "commit" ? await api.sqlCommit(sessionId) : await api.sqlRollback(sessionId);
-      if (action === "rollback") setGrid((current) => current?.more ? { ...current, more: false } : current);
+      if (action === "rollback") updateGrids((current) => current.more ? { ...current, more: false } : current);
       onTransaction(open);
       log("info", action === "commit" ? "Commit hecho" : "Rollback hecho");
     } catch (error) {
@@ -614,7 +674,8 @@ export function SqlWindow({
       setConflicts(null);
       return;
     }
-    const query = lastQueryRef.current;
+    const active = resultsRef.current[activeResultRef.current];
+    const query = active?.query ?? null;
     if (!query) {
       setAlert("Ejecuta una consulta para editar sus filas");
       return;
@@ -636,7 +697,8 @@ export function SqlWindow({
       if (outcome.result.kind !== "Query") return;
       const { cursor: id, columns, page } = outcome.result;
       const visible = columns.slice(1);
-      setGrid({ cursor: id, columns, rows: page.rows, more: page.more, elapsed: outcome.elapsed_ms, hiddenRowid: columns[0]?.name === ROWID_COLUMN });
+      if (active?.grid.more) void api.sqlFetch(sessionId, active.grid.cursor, 0).catch(() => {});
+      replaceActiveGrid({ cursor: id, columns, rows: page.rows, more: page.more, elapsed: outcome.elapsed_ms, hiddenRowid: columns[0]?.name === ROWID_COLUMN });
       setFetchError(null);
       setEditSession({
         target,
@@ -737,11 +799,11 @@ export function SqlWindow({
     try {
       const result = await api.sqlApply(sessionId, editSession.target, changes);
       if (result.kind === "Conflicts") {
-        setGrid({ ...grid, rows });
+        replaceActiveGrid({ ...grid, rows });
         setConflicts({ list: result.conflicts, rowsOf });
         return;
       }
-      setGrid({ ...grid, rows: appliedRows(rows, pending, result.inserted) });
+      replaceActiveGrid({ ...grid, rows: appliedRows(rows, pending, result.inserted) });
       setPending(emptyPending());
       setConflicts(null);
       setSelected(null);
@@ -922,7 +984,7 @@ export function SqlWindow({
   }, []);
 
   const offset = grid?.hiddenRowid ? 1 : 0;
-  const insertSource = lastQueryRef.current?.sql;
+  const insertSource = activeQuery?.sql;
   const insertTarget = useMemo(() => insertSource ? editableQuery(insertSource)?.table : undefined, [insertSource]);
   const insertTable = editSession?.target ?? insertTarget;
   const visibleColumns: SqlColumn[] = grid ? grid.columns.slice(offset) : [];
@@ -1062,25 +1124,25 @@ export function SqlWindow({
       <div className="sql-results" style={{ flexGrow: 100 - editorShare }}>
         <div className="sql-tabs">
           <div role="tablist" aria-label="Resultado" onKeyDown={(event) => {
-            const order = tabs.map(([id]) => id);
             const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
             if (!step) return;
-            const next = order[(order.indexOf(tab) + step + order.length) % order.length];
-            setTab(next);
-            const nextIndex = order.indexOf(next);
+            const current = Math.max(0, tabs.findIndex(isSelectedTab));
+            const nextIndex = (current + step + tabs.length) % tabs.length;
+            if (!selectTab(tabs[nextIndex])) return;
             event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[nextIndex]?.focus();
           }}>
-            {tabs.map(([id, label]) => (
-              <button key={id} role="tab" id={`${tabPrefix}-tab-${id}`} aria-selected={tab === id} aria-controls={`${tabPrefix}-panel-${id}`}
-                tabIndex={tab === id ? 0 : -1}
-                onClick={() => setTab(id)}>
-                {command && id === "output" ? "Consola" : label}
-                {id === "output" && output.length > 0 && <span className="sql-count">{output.length}</span>}
-                {id === "history" && history.length > 0 && <span className="sql-count">{history.length}</span>}
+            {tabs.map((entry) => (
+              <button key={entry.key} role="tab" id={`${tabPrefix}-tab-${entry.key}`} aria-selected={isSelectedTab(entry)}
+                aria-controls={`${tabPrefix}-panel-${entry.tab}`}
+                tabIndex={isSelectedTab(entry) ? 0 : -1}
+                onClick={() => selectTab(entry)}>
+                {command && entry.tab === "output" ? "Consola" : entry.label}
+                {entry.tab === "output" && output.length > 0 && <span className="sql-count">{output.length}</span>}
+                {entry.tab === "history" && history.length > 0 && <span className="sql-count">{history.length}</span>}
               </button>
             ))}
           </div>
-          {tab === "results" && (grid?.more || fetching) && (
+          {tab === "results" && (grid?.more || fetchingHere(grid?.cursor)) && (
             <button className="btn sql-fetch-all" disabled={!actions.fetchAllRows} onClick={() => {
               gridScroll.current?.focus();
               actions.fetchAllRows?.();
@@ -1192,7 +1254,7 @@ export function SqlWindow({
                   <ResultGrid queryKey={grid.cursor} columns={visibleColumns} rows={displayRows} status={status}
                     isModified={isModified} editable={editSession ? editSession.names.map(Boolean) : null}
                     selected={selected} onSelect={fetching ? () => {} : setSelected} onEdit={editCell}
-                    scrollRef={gridScroll} fetching={fetching} fetchError={fetchError} more={grid.more}
+                    scrollRef={gridScroll} fetching={fetchingHere(grid.cursor)} fetchError={fetchError} more={grid.more}
                     onNotice={setNotice} onPasteCells={editSession ? pasteCells : undefined} insertTable={insertTable
                       ? (insertTable.owner ? [insertTable.owner, insertTable.name] : [insertTable.name])
                       : undefined} />

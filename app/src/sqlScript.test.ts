@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { splitScript, statementAt } from "./sqlScript";
+import { resultTitle, splitScript, statementAt } from "./sqlScript";
 
 const texts = (source: string) =>
   splitScript(source).map((s) => [s.kind, s.text]);
@@ -138,5 +138,16 @@ describe("statementAt", () => {
   test("sin sentencias no hay nada que ejecutar", () => {
     expect(statementAt(splitScript("  -- nada"), 0)).toBeNull();
     expect(statementAt(splitScript(""), 0)).toBeNull();
+  });
+});
+
+describe("resultTitle", () => {
+  test("toma la primera tabla del FROM tal como está escrita", () => {
+    expect(resultTitle("select * from PER_MARCACION_REG t", 0)).toBe("Select PER_MARCACION_REG");
+    expect(resultTitle("SELECT a.id FROM hr.clientes a JOIN pedidos p ON p.c = a.id", 3)).toBe("Select hr.clientes");
+  });
+  test("sin tabla usa Consulta y el número", () => {
+    expect(resultTitle("select sysdate", 0)).toBe("Consulta 1");
+    expect(resultTitle("WITH x AS (SELECT 1 n FROM dual) SELECT * FROM x", 1)).toBe("Consulta 2");
   });
 });
