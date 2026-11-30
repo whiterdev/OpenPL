@@ -4,6 +4,8 @@
 
 ## Resumen
 
+- WAL-128 y WAL-129 (GitHub #17 y #16): F8 sin selección ejecuta todas las sentencias y Ctrl+Enter solo la del cursor; cada SELECT abre su pestaña de resultado con su propio cursor (hasta 20 por sesión). El panel Estructura ofrece Copiar código y Comentar/Descomentar en cualquier entrada. [Diseño](superpowers/specs/2026-11-30-openpl-ejecutar-todo-y-pestanas-design.md).
+
 - La rama `fix/deteccion-automatica-de-actualizaciones` consulta actualizaciones cada cinco minutos mientras OpenPL está abierto. El chequeo periódico muestra el ícono sin abrir el diálogo y se pausa cuando hay una actualización anunciada. Se mantiene la comprobación al iniciar y desde Ayuda. Pasaron 781 pruebas Vitest, TypeScript, fmt, Clippy y pruebas Rust sin Oracle. Se generó el ejecutable Tauri de depuración. [Publicación y actualizador](RELEASE-v1.md#publicar).
 
 - Beta 11 (WAL-126): los resultados de Buscar en el esquema abren la fuente de los programas o una pestaña DDL de solo lectura para tablas, vistas y los demás tipos con DDL. Los tipos sin DDL conservan el inspector. Pasaron 779 pruebas Vitest, TypeScript, build web, fmt, Clippy y las pruebas Rust sin conexión a Oracle. Queda pendiente la comprobación manual en la app instalada. [Comportamiento](behavior/busqueda-historial-scripts.md).
@@ -142,6 +144,8 @@ Rama creada desde `main`, sin merge ni push. Auditoría:
 | Mostrar ficha (WAL-119) | (no existía) | Ctrl+Shift+Espacio |
 | Agregar un cursor (WAL-121) | Ctrl+clic | Alt+clic |
 | Selección en columna (WAL-121) | Alt+arrastrar | Alt+Shift+arrastrar |
+| Ejecutar sin selección (WAL-128) | Sentencia del cursor | Todas las sentencias |
+| Ejecutar sentencia (WAL-128) | Ctrl+Enter era alias de F8 | Ctrl+Enter, solo la sentencia del cursor |
 | Ejecutar | F8 | F8 o Ctrl+Enter |
 | Buscar siguiente / anterior | sin atajo | F3 / Shift+F3 |
 | Pestaña siguiente / anterior | sin atajo | Ctrl+Tab / Ctrl+Shift+Tab |
