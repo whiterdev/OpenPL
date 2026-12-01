@@ -4,6 +4,8 @@
 
 ## Resumen
 
+- GitHub #19: clic derecho en una pestaña cierra varias ventanas a la vez (otras, SQL, programas o todas) y **Archivo > Cerrar todas** cierra todo. Las ventanas SQL con transacción abierta quedan abiertas con un aviso. [Comportamiento](behavior/programa.md).
+
 - WAL-128 y WAL-129 (GitHub #17 y #16): F8 sin selección ejecuta todas las sentencias y Ctrl+Enter solo la del cursor; cada SELECT abre su pestaña de resultado con su propio cursor (hasta 20 por sesión). El panel Estructura ofrece Copiar código y Comentar/Descomentar en cualquier entrada. [Diseño](superpowers/specs/2026-11-30-openpl-ejecutar-todo-y-pestanas-design.md).
 
 - La rama `fix/deteccion-automatica-de-actualizaciones` consulta actualizaciones cada cinco minutos mientras OpenPL está abierto. El chequeo periódico muestra el ícono sin abrir el diálogo y se pausa cuando hay una actualización anunciada. Se mantiene la comprobación al iniciar y desde Ayuda. Pasaron 781 pruebas Vitest, TypeScript, fmt, Clippy y pruebas Rust sin Oracle. Se generó el ejecutable Tauri de depuración. [Publicación y actualizador](RELEASE-v1.md#publicar).

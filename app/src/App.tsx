@@ -39,6 +39,7 @@ import { neighbor, reorder } from "./tabs";
 import { captureWorkspace, validateWorkspace } from "./workspace";
 import { Logo } from "./components/Logo";
 import { ContextMenu, type ContextItem } from "./components/ContextMenu";
+import { closeNotice, closeScopes, discardMessage, planClose } from "./closeTabs";
 import { CommandPalette } from "./components/CommandPalette";
 import { routineDraft, type RoutineOverload } from "./routineTest";
 import { parseTestFile, type TestSettings } from "./testFile";
@@ -198,6 +199,8 @@ export default function App() {
     x: number; y: number; name: string; items: ContextItem[];
   } | null>(null);
   const closeRoutineOptions = useCallback(() => setRoutineOptions(null), []);
+  const [tabMenu, setTabMenu] = useState<{ x: number; y: number; tab: ProgramTab } | null>(null);
+  const closeTabMenu = useCallback(() => setTabMenu(null), []);
   const closeNewMenu = useCallback(() => setNewMenu(null), []);
   const newButton = useRef<HTMLButtonElement>(null);
   const pick = (run: () => void) => () => {
@@ -356,6 +359,7 @@ export default function App() {
     newProgram: () => newProgram(),
     openProgram: () => void openProgram(),
     closeTab: program ? () => closeProgram(program) : undefined,
+    closeAllTabs: programs.length ? () => closePrograms(programs) : undefined,
     nextTab: programs.length > 1 ? () => setProgramId(neighbor(programs, tabIndex, 1)?.id ?? null) : undefined,
     prevTab: programs.length > 1 ? () => setProgramId(neighbor(programs, tabIndex, -1)?.id ?? null) : undefined,
     moveTabLeft: tabIndex > 0 ? () => setPrograms((current) => reorder(current, tabIndex, tabIndex - 1)) : undefined,
@@ -928,6 +932,50 @@ export default function App() {
     });
   }
 
+  function tabPending(tab: ProgramTab) {
+    return gridPending.current[tab.id] ??
+      (tab.id === programId && programActions.current?.hasPending?.() ? 1 : 0);
+  }
+
+  /** Cierra varias pestañas con una sola confirmación. Las de transacción abierta quedan abiertas. */
+  function closePrograms(tabs: ProgramTab[]) {
+    const plan = planClose(tabs, tabPending);
+    if (plan.discard && !window.confirm(discardMessage(plan.discard))) return;
+    const ids = new Set(plan.close.map((tab) => tab.id));
+    for (const tab of plan.close) {
+      delete gridPending.current[tab.id];
+      workspaceTexts.current.delete(tab.id);
+      if (!tab.sql) continue;
+      sqlCatalogs.current.delete(tab.sql.sessionId);
+      void api.sqlClose(tab.sql.sessionId).catch((error) => showNotice(describeError(error).message, "error"));
+    }
+    setPrograms((all) => {
+      const remaining = all.filter((item) => !ids.has(item.id));
+      setProgramId((current) => {
+        if (current && !ids.has(current)) return current;
+        const index = all.findIndex((item) => item.id === current);
+        const after = all.slice(index + 1).find((item) => !ids.has(item.id));
+        return after?.id ?? remaining[remaining.length - 1]?.id ?? null;
+      });
+      return remaining;
+    });
+    const notice = closeNotice(plan.kept);
+    if (notice) showNotice(notice);
+  }
+
+  function tabMenuItems(tab: ProgramTab): ContextItem[] {
+    const scopes = closeScopes(programs, tab.id);
+    const item = (label: string, tabs: ProgramTab[]): ContextItem =>
+      ({ label, run: tabs.length ? () => closePrograms(tabs) : undefined });
+    return [
+      { label: "Cerrar", keys: commands.closeTab.keys, run: () => closeProgram(tab) },
+      item("Cerrar otras", scopes.others),
+      item("Cerrar ventanas SQL", scopes.sql),
+      item("Cerrar programas", scopes.programs),
+      item("Cerrar todas", scopes.all),
+    ];
+  }
+
   async function finishTransaction(
     tab: ProgramTab,
     action: "commit" | "rollback",
@@ -1115,6 +1163,7 @@ export default function App() {
         run("openProgram"),
         run("save"),
         run("closeTab"),
+        run("closeAllTabs"),
       ],
     },
     {
@@ -1251,6 +1300,8 @@ export default function App() {
             ]}
           />
         )}
+        {tabMenu && <ContextMenu x={tabMenu.x} y={tabMenu.y} label={tabMenu.tab.label}
+          items={tabMenuItems(tabMenu.tab)} onClose={closeTabMenu} width={240} />}
         {routineOptions && <ContextMenu x={routineOptions.x} y={routineOptions.y} label={routineOptions.name}
           items={routineOptions.items} onClose={closeRoutineOptions} width={360} className="program-declaration-menu" />}
         <ConnectionBar
@@ -1406,6 +1457,10 @@ export default function App() {
                     <button
                       aria-pressed={tab.id === programId}
                       onClick={() => setProgramId(tab.id)}
+                      onContextMenu={(event) => {
+                        event.preventDefault();
+                        setTabMenu({ x: event.clientX, y: event.clientY, tab });
+                      }}
                     >
                       {tab.label}
                       {tab.dirty ? " *" : ""}
