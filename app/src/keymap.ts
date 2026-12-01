@@ -25,6 +25,7 @@ export type CommandId =
   | "outdent"
   | "save"
   | "closeTab"
+  | "closeAllTabs"
   | "spec"
   | "body"
   | "sideBySide"
@@ -106,6 +107,7 @@ const list: Command[] = [
   { id: "outdent", label: "Reducir sangría", keys: "Ctrl+[" },
   { id: "save", label: "Guardar", keys: "Ctrl+S" },
   { id: "closeTab", label: "Cerrar pestaña", keys: "Ctrl+W" },
+  { id: "closeAllTabs", label: "Cerrar todas" },
   { id: "spec", label: "Spec", keys: "Alt+S" },
   { id: "body", label: "Body", keys: "Alt+B" },
   { id: "sideBySide", label: "Spec y Body lado a lado", keys: "Ctrl+\\" },

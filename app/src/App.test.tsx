@@ -1528,3 +1528,42 @@ test("un segundo clic en Nuevo lo cierra", async () => {
   fireEvent.click(nuevo);
   expect(screen.queryByRole("menu", { name: "Nuevo" })).not.toBeInTheDocument();
 });
+
+test("clic derecho en una pestaña cierra varias ventanas y deja las de transacción abierta", async () => {
+  windowEvents.close.mockResolvedValue(() => {});
+  vi.mocked(api.listObjects).mockResolvedValue([]);
+  vi.mocked(api.sqlOpen).mockResolvedValueOnce("w1").mockResolvedValueOnce("w2");
+  vi.mocked(api.sqlClose).mockClear().mockResolvedValue();
+  vi.mocked(api.sqlExecute).mockResolvedValue({
+    result: { kind: "Done", message: "1 fila borrada" }, elapsed_ms: 1, output: [], transaction: true,
+  });
+  render(<App />);
+  await connectAs();
+  fireEvent.keyDown(window, { key: "n", ctrlKey: true });
+  const first = await screen.findByRole("textbox", { name: "SQL" });
+  const view = EditorView.findFromDOM(first.closest<HTMLElement>(".cm-editor")!)!;
+  act(() => view.dispatch({ changes: { from: 0, insert: "delete from t where id = 1" } }));
+  await act(async () => { fireEvent.keyDown(window, { key: "F8" }); });
+  await screen.findByText("Transacción abierta");
+  fireEvent.keyDown(window, { key: "n", ctrlKey: true });
+  await within(screen.getByLabelText("Programas abiertos")).findByRole("button", { name: /^SQL 2/ });
+  fireEvent.keyDown(window, { key: "n", ctrlKey: true, altKey: true });
+  await screen.findByRole("textbox", { name: "Fuente" });
+
+  const tabs = within(screen.getByLabelText("Programas abiertos"));
+  fireEvent.contextMenu(tabs.getByRole("button", { name: /^SQL 2/ }));
+  const menu = within(screen.getByRole("menu"));
+  expect(menu.getByRole("menuitem", { name: "Cerrar otras" })).toBeEnabled();
+  fireEvent.click(menu.getByRole("menuitem", { name: "Cerrar ventanas SQL" }));
+  expect(await screen.findByText("1 ventana con transacción abierta sigue abierta")).toBeVisible();
+  expect(api.sqlClose).toHaveBeenCalledWith("w2");
+  expect(api.sqlClose).not.toHaveBeenCalledWith("w1");
+  expect(tabs.queryByRole("button", { name: /^SQL 2/ })).not.toBeInTheDocument();
+  expect(tabs.getByRole("button", { name: /^SQL 1/ })).toBeInTheDocument();
+  expect(tabs.getByRole("button", { name: /^Programa/ })).toBeInTheDocument();
+
+  fireEvent.contextMenu(tabs.getByRole("button", { name: /^SQL 1/ }));
+  fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Cerrar programas" }));
+  await waitFor(() => expect(tabs.queryByRole("button", { name: /^Programa/ })).not.toBeInTheDocument());
+  expect(tabs.getByRole("button", { name: /^SQL 1/ })).toBeInTheDocument();
+});
