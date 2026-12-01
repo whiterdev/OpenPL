@@ -39,6 +39,8 @@ import { neighbor, reorder } from "./tabs";
 import { captureWorkspace, validateWorkspace } from "./workspace";
 import { Logo } from "./components/Logo";
 import { ContextMenu, type ContextItem } from "./components/ContextMenu";
+import { EditorView } from "@codemirror/view";
+import { selectAll } from "@codemirror/commands";
 import { closeNotice, closeScopes, discardMessage, planClose } from "./closeTabs";
 import { CommandPalette } from "./components/CommandPalette";
 import { routineDraft, type RoutineOverload } from "./routineTest";
@@ -397,6 +399,18 @@ export default function App() {
         isFieldKey(e)
       )
         return;
+      // Ctrl+A fuera de un campo seleccionaría toda la interfaz: va al editor de la pestaña activa.
+      if (matches(e, "Ctrl+A") && !(target instanceof HTMLElement && target.closest("input, textarea, [contenteditable=\"true\"], .cm-editor"))) {
+        e.preventDefault();
+        const editor = [...document.querySelectorAll<HTMLElement>(".program-document .cm-editor")]
+          .find((element) => !element.closest("[hidden]"));
+        const view = editor && EditorView.findFromDOM(editor);
+        if (view) {
+          view.focus();
+          selectAll(view);
+        }
+        return;
+      }
       handleShortcut(e, actions);
     };
     window.addEventListener("keydown", onKey);
