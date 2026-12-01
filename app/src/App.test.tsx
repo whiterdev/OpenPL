@@ -1567,3 +1567,49 @@ test("clic derecho en una pestaña cierra varias ventanas y deja las de transacc
   await waitFor(() => expect(tabs.queryByRole("button", { name: /^Programa/ })).not.toBeInTheDocument());
   expect(tabs.getByRole("button", { name: /^SQL 1/ })).toBeInTheDocument();
 });
+
+test("una ventana SQL nueva o reactivada deja el foco en el editor", async () => {
+  windowEvents.close.mockResolvedValue(() => {});
+  vi.mocked(api.listObjects).mockResolvedValue([]);
+  vi.mocked(api.sqlOpen).mockResolvedValueOnce("w1").mockResolvedValueOnce("w2");
+  render(<App />);
+  await connectAs();
+  fireEvent.keyDown(window, { key: "n", ctrlKey: true });
+  const first = await screen.findByRole("textbox", { name: "SQL" });
+  await waitFor(() => expect(first).toHaveFocus());
+  fireEvent.keyDown(window, { key: "n", ctrlKey: true });
+  const tabs = within(screen.getByLabelText("Programas abiertos"));
+  await tabs.findByRole("button", { name: /^SQL 2/ });
+  await waitFor(() => expect(first).not.toHaveFocus());
+  const tab = tabs.getByRole("button", { name: /^SQL 1/ });
+  tab.focus();
+  fireEvent.click(tab);
+  await waitFor(() => expect(first).toHaveFocus());
+});
+
+test("Ctrl A fuera del editor selecciona el texto de la ventana activa y no la interfaz", async () => {
+  windowEvents.close.mockResolvedValue(() => {});
+  vi.mocked(api.listObjects).mockResolvedValue([]);
+  vi.mocked(api.sqlOpen).mockResolvedValueOnce("w1");
+  render(<App />);
+  await connectAs();
+  fireEvent.keyDown(window, { key: "n", ctrlKey: true });
+  const editor = await screen.findByRole("textbox", { name: "SQL" });
+  const view = EditorView.findFromDOM(editor.closest<HTMLElement>(".cm-editor")!)!;
+  act(() => view.dispatch({ changes: { from: 0, insert: "select 1 from dual" } }));
+  const tab = within(screen.getByLabelText("Programas abiertos")).getByRole("button", { name: /^SQL 1/ });
+  tab.focus();
+  let handled = false;
+  act(() => { handled = press(tab, { key: "a", ctrlKey: true }); });
+  expect(handled).toBe(true);
+  expect(editor).toHaveFocus();
+  expect(view.state.selection.main).toMatchObject({ from: 0, to: 18 });
+});
+
+test("Ctrl A en un campo de texto conserva la selección nativa", async () => {
+  windowEvents.close.mockResolvedValue(() => {});
+  render(<App />);
+  const input = (await screen.findAllByRole("textbox"))[0];
+  input.focus();
+  expect(press(input, { key: "a", ctrlKey: true })).toBe(false);
+});

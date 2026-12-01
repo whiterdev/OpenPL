@@ -1004,6 +1004,19 @@ export function SqlWindow({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Al abrir o volver a la pestaña el foco va al editor, salvo que ya esté dentro de la ventana o haya un diálogo.
+  const root = useRef<HTMLElement>(null);
+  const wasActive = useRef(false);
+  useEffect(() => {
+    const activated = active && !wasActive.current;
+    wasActive.current = active;
+    if (!activated || command) return;
+    const focused = document.activeElement;
+    if (focused && root.current?.contains(focused)) return;
+    if (document.querySelector('[aria-modal="true"], dialog[open]')) return;
+    view.current?.focus();
+  }, [active, command]);
+
   const offset = grid?.hiddenRowid ? 1 : 0;
   const insertSource = activeQuery?.sql;
   const insertTarget = useMemo(() => insertSource ? editableQuery(insertSource)?.table : undefined, [insertSource]);
@@ -1067,7 +1080,7 @@ export function SqlWindow({
     {confirmationDialog}</>;
 
   return (
-    <section className="sql-window" aria-label="Ventana SQL">
+    <section ref={root} className="sql-window" aria-label="Ventana SQL">
       <div className="program-toolbar">
         <button className="btn primary" onClick={actions.execute} disabled={running || fetching || applying}>
           <Play size={14} aria-hidden /> Ejecutar <span className="kbd">{key("execute")}</span>

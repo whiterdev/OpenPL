@@ -4,6 +4,8 @@
 
 ## Resumen
 
+- WAL-131: al abrir una ventana SQL o volver a su pestaña, el foco queda en el editor sin hacer clic. Ctrl A fuera de un campo de texto o de la grilla selecciona el texto del editor activo en vez de la interfaz.
+
 - GitHub #19: clic derecho en una pestaña cierra varias ventanas a la vez (otras, SQL, programas o todas) y **Archivo > Cerrar todas** cierra todo. Las ventanas SQL con transacción abierta quedan abiertas con un aviso. [Comportamiento](behavior/programa.md).
 
 - WAL-128 y WAL-129 (GitHub #17 y #16): F8 sin selección ejecuta todas las sentencias y Ctrl+Enter solo la del cursor; cada SELECT abre su pestaña de resultado con su propio cursor (hasta 20 por sesión). El panel Estructura ofrece Copiar código y Comentar/Descomentar en cualquier entrada. [Diseño](superpowers/specs/2026-11-30-openpl-ejecutar-todo-y-pestanas-design.md).
