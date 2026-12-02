@@ -17,9 +17,10 @@ const fs = (globalThis as unknown as { process: { getBuiltinModule(id: string): 
 const windowCss = fs.readFileSync("src/components/ProgramWindow.css", "utf8");
 
 describe("programSyntax", () => {
-  it("los comentarios van en cursiva con --cm", () => {
+  it("los comentarios van con --cm y letra normal, sin cursiva", () => {
     const comment = programSyntax.specs.find((spec) => spec.tag === tags.comment);
-    expect(comment).toMatchObject({ color: "var(--cm)", fontStyle: "italic" });
+    expect(comment).toMatchObject({ color: "var(--cm)" });
+    expect(comment?.fontStyle).toBeUndefined();
   });
 
   it("resalta comentarios de linea y bloque en SQL real", () => {
