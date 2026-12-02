@@ -115,6 +115,19 @@
     border-radius: 50%;
     background: var(--env, var(--ok));
 }
+.status-zoom {
+    height: 20px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+}
+.status-zoom:hover {
+    background: var(--s2);
+}
 .tx-open {
     color: var(--env-qa);
 }
