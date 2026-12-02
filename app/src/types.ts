@@ -204,6 +204,8 @@ export interface ActiveConnection {
   environment: Environment | null;
   serverVersion: string;
   compat: Compat;
+  /** Usuario con que se conectó: sus objetos se escriben sin esquema. */
+  user?: string;
 }
 
 export type WorkspaceTab =

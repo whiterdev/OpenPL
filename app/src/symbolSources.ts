@@ -1,4 +1,5 @@
 import type { api as appApi } from "./api";
+import { cleanProgramHeader } from "./sqlName";
 import type { ObjectColumn, ObjectInfo } from "./types";
 import type { Tree } from "./programSymbols";
 
@@ -66,7 +67,7 @@ export function createSymbolSources(api: SymbolApi): SymbolSources {
           try {
             const parts = await cached(connection, object.owner, object.name, "source", () =>
               api.programSource(connection, object.object_type, object.owner, object.name));
-            return parts.map(({ kind, source }) => ({ kind, source }));
+            return parts.map(({ kind, source }) => ({ kind, source: cleanProgramHeader(source) }));
           } catch {
             return [];
           }

@@ -1033,7 +1033,7 @@ test("Consultar datos del explorador abre y ejecuta un SELECT", async () => {
   ).toBeInTheDocument();
   expect(api.sqlExecute).toHaveBeenCalledWith(
     "w3",
-    'SELECT t.* FROM "HR"."CLIENTES" t',
+    "SELECT t.* FROM CLIENTES t",
     [],
   );
 });
@@ -1105,10 +1105,10 @@ test.each(["explorador", "consola"])("editar desde %s abre la grilla en edición
   expect(
     await screen.findByRole("button", { name: /Editando/ }),
   ).toHaveAttribute("aria-pressed", "true");
-  expect(api.sqlEditTarget).toHaveBeenCalledWith("w4", "HR", "CLIENTES");
+  expect(api.sqlEditTarget).toHaveBeenCalledWith("w4", null, "CLIENTES");
   expect(api.sqlExecute).toHaveBeenCalledWith(
     "w4",
-    'SELECT t.ROWID AS "OPENPL$ROWID", t.* FROM "HR"."CLIENTES" t',
+    'SELECT t.ROWID AS "OPENPL$ROWID", t.* FROM CLIENTES t',
     [],
   );
   if (entry === "consola") {
@@ -1632,4 +1632,26 @@ test("Ctrl A en un campo de texto conserva la selección nativa", async () => {
   const input = (await screen.findAllByRole("textbox"))[0];
   input.focus();
   expect(press(input, { key: "a", ctrlKey: true })).toBe(false);
+});
+
+test("al abrir un paquete el encabezado se muestra sin comillas ni espacios de más", async () => {
+  windowEvents.close.mockResolvedValue(() => {});
+  const object = {
+    owner: "HR", name: "COMI010", object_type: "Package" as const, status: "Valid" as const, last_ddl_time: "",
+  };
+  vi.mocked(api.listObjects).mockResolvedValue([object]);
+  vi.mocked(api.programSource).mockResolvedValue([{
+    kind: "PACKAGE", source: 'CREATE OR REPLACE PACKAGE        "COMI010" IS\nEND;\n', diagnostics: [], last_ddl_time: null,
+  }]);
+  render(<App />);
+  await connectAs();
+  fireEvent.click(screen.getByRole("button", { name: "Buscar en el esquema" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Buscar en el esquema" }));
+  fireEvent.change(dialog.getByLabelText("Nombre"), { target: { value: "comi010" } });
+  fireEvent.change(dialog.getByLabelText("Tipo"), { target: { value: "Package" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Buscar" }));
+  fireEvent.click(await dialog.findByRole("button", { name: "HR.COMI010" }));
+  const editor = await screen.findByRole("textbox", { name: "Spec" });
+  expect(editor).toHaveTextContent("CREATE OR REPLACE PACKAGE COMI010 IS");
+  expect(editor).not.toHaveTextContent('"COMI010"');
 });

@@ -43,6 +43,7 @@ import { EditorView } from "@codemirror/view";
 import { selectAll } from "@codemirror/commands";
 import { closeNotice, closeScopes, discardMessage, planClose } from "./closeTabs";
 import { ZoomContext, loadZoom, saveZoom, stepZoom, zoomLabel } from "./zoom";
+import { cleanProgramHeader, objectName } from "./sqlName";
 import { CommandPalette } from "./components/CommandPalette";
 import { routineDraft, type RoutineOverload } from "./routineTest";
 import { parseTestFile, type TestSettings } from "./testFile";
@@ -87,7 +88,6 @@ const SqlWindow = lazy(() =>
   })),
 );
 
-const quoteName = (name: string) => `"${name.replace(/"/g, '""')}"`;
 const TAB_DRAG_TYPE = "application/x-openpl-tab";
 const sqlTabActions = [
   "executeStatement",
@@ -879,7 +879,7 @@ export default function App() {
     if (!connection) return;
     void openSql(
       connection,
-      `SELECT t.* FROM ${quoteName(object.owner)}.${quoteName(object.name)} t`,
+      `SELECT t.* FROM ${objectName(object.owner, object.name, connection.user)} t`,
       exportCsv ? "export" : true,
       edit,
       undefined,
@@ -1145,12 +1145,13 @@ export default function App() {
     object: NonNullable<ProgramTab["object"]>,
   ) {
     try {
-      return await api.programSource(
+      const parts = await api.programSource(
         sessionId,
         object.object_type,
         object.owner,
         object.name,
       );
+      return parts.map((part) => ({ ...part, source: cleanProgramHeader(part.source) }));
     } catch (error) {
       if (describeError(error).kind === "ConnectionLost") {
         setStates((all) => ({ ...all, [sessionId]: "Disconnected" }));
