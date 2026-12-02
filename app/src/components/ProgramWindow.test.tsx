@@ -396,6 +396,17 @@ test("un error de compilación llena Problemas y marca el editor", async () => {
   expect(problems.getByText(/PLS-00103/)).toBeInTheDocument();
   await waitFor(() => expect(editor.querySelector(".cm-lintRange-error")).toBeInTheDocument());
   expect(screen.getByRole("textbox", { name: "Spec" })).toBe(editor);
+  // Como PL/SQL Developer: el cursor va al primer error y su línea queda resaltada.
+  const view = EditorView.findFromDOM(editor.closest<HTMLElement>(".cm-editor")!)!;
+  const errorAt = view.state.doc.line(2).from + 2;
+  expect(view.state.selection.main.head).toBe(errorAt);
+  await waitFor(() => expect(editor.querySelectorAll(".cm-error-line")).toHaveLength(1));
+  expect(editor.querySelector(".cm-error-line")).toHaveTextContent("PROCEDURE hello;");
+  act(() => view.dispatch({ selection: { anchor: 0 } }));
+  fireEvent.click(problems.getByText("2:3"));
+  expect(view.state.selection.main.head).toBe(errorAt);
+  act(() => view.dispatch({ changes: { from: 0, insert: "-- " } }));
+  await waitFor(() => expect(editor.querySelector(".cm-error-line")).not.toBeInTheDocument());
 });
 
 test("en producción pide confirmación antes de compilar", async () => {

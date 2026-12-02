@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Compartment, EditorState, Text } from "@codemirror/state";
 import {
-  EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers, rectangularSelection, type Command, type KeyBinding,
+  Decoration, EditorView, ViewPlugin, drawSelection, highlightActiveLine, keymap, lineNumbers, rectangularSelection,
+  type Command, type DecorationSet, type KeyBinding, type ViewUpdate,
 } from "@codemirror/view";
 import { foldGutter, HighlightStyle, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { highlightSelectionMatches } from "@codemirror/search";
@@ -10,7 +11,7 @@ import {
   deleteLineBoundaryForward, deleteToLineEnd, history, indentLess, indentMore, insertNewlineAndIndent,
   insertNewlineKeepIndent, splitLine, standardKeymap, transposeChars,
 } from "@codemirror/commands";
-import { forceLinting, linter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
+import { forEachDiagnostic, forceLinting, linter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
 import { autocompletion } from "@codemirror/autocomplete";
 import { sql } from "@codemirror/lang-sql";
 import { tags } from "@lezer/highlight";
@@ -113,6 +114,21 @@ function markerDiagnostics(markers: EditorMarker[], length: number): Diagnostic[
     severity: "error", message: m.message,
   }));
 }
+
+// Como PL/SQL Developer: la línea de cada error de compilación queda resaltada.
+const errorLine = Decoration.line({ class: "cm-error-line" });
+function errorLines(view: EditorView): DecorationSet {
+  const starts = new Set<number>();
+  forEachDiagnostic(view.state, (diagnostic, from) => {
+    if (diagnostic.severity === "error") starts.add(view.state.doc.lineAt(from).from);
+  });
+  return Decoration.set([...starts].sort((a, b) => a - b).map((at) => errorLine.range(at)));
+}
+const errorLineHighlight = ViewPlugin.fromClass(class {
+  decorations: DecorationSet;
+  constructor(view: EditorView) { this.decorations = errorLines(view); }
+  update(update: ViewUpdate) { this.decorations = errorLines(update.view); }
+}, { decorations: (plugin) => plugin.decorations });
 
 // Compara con la fuente de Oracle sin convertir el documento; al coincidir guarda el doc para compartir su estructura.
 function sameSource(doc: Text, source: string, cache: { source: string; doc: Text } | null) {
@@ -239,6 +255,7 @@ export function ProgramEditor(props: Props) {
           if (update.docChanged) latest.current.onChange(update.state.doc);
           if (update.selectionSet || update.docChanged) latest.current.onSelection?.(update.state.selection.main.head);
         }),
+        errorLineHighlight,
         linter((editor) => {
           const markers = latest.current.markers;
           if (markers) return markerDiagnostics(markers, editor.state.doc.length);

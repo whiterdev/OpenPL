@@ -157,6 +157,7 @@ export function LoginDialog({ onConnected, onCancel, clientVersion }: Props) {
         environment,
         serverVersion: r.server_version,
         compat: r.compat,
+        user: user.trim(),
       });
     } catch (err) {
       if (connectionAttempt.current !== attempt) return;

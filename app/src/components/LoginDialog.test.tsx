@@ -57,6 +57,7 @@ describe("LoginDialog", () => {
         environment: "dev",
         serverVersion: "12.1.0",
         compat: { kind: "Supported" },
+        user: "HR",
       }),
     );
   });

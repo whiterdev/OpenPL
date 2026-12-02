@@ -501,6 +501,9 @@ export function ProgramWindow({
       } : entry));
       const errors = diagnostics.filter((item) => !item.warning).length;
       setMessage(errors ? `Compilado con ${errors} ${errors === 1 ? "error" : "errores"}` : "Compilado");
+      // Como PL/SQL Developer: el cursor va al primer error.
+      const first = diagnostics.find((item) => !item.warning && item.line > 0);
+      if (first) navigate(index, first.line, first.column);
     } catch (error) {
       const detail = describeError(error);
       setMessage(request.stopped ? "Compilación detenida" : detail.code ? `${detail.code} ${detail.message}` : detail.message);

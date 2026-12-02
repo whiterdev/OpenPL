@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { identifier } from "../sqlName";
 import { api } from "../api";
 import type { EditorReference } from "../editorReference";
 import { describeError, type ObjectInfo, type ObjectColumn } from "../types";
@@ -29,7 +30,6 @@ interface Props {
 
 const tableTypes = new Set(["Table", "View", "MaterializedView"]);
 const programTypes = new Set(["Package", "Type", "Function", "Procedure", "Trigger"]);
-const quote = (name: string) => `"${name.replace(/"/g, '""')}"`;
 
 export function EditorObjectMenu({ request, catalog, onClose, onDescribe, onMessage, readOnlyItem, navigation }: Props) {
   const [result, setResult] = useState<{ object: ObjectInfo | null; message?: string }>();
@@ -62,7 +62,7 @@ export function EditorObjectMenu({ request, catalog, onClose, onDescribe, onMess
     if (programTypes.has(object.object_type)) items.push({ label: "Ver fuente", run: () => catalog.openProgram(object) });
     items.push(
       { label: "Copiar nombre", run: () => void copy(object.name) },
-      { label: "Copiar nombre con esquema", run: () => void copy(`${quote(object.owner)}.${quote(object.name)}`) },
+      { label: "Copiar nombre con esquema", run: () => void copy(`${identifier(object.owner)}.${identifier(object.name)}`) },
       { label: "Copiar DDL", run: () => {
         void api.objectDdl(sessionId, object.object_type, object.owner, object.name)
           .then(copy).catch((error) => onMessage(describeError(error).message));

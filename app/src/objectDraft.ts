@@ -1,8 +1,8 @@
 import type { ObjectInfo, ObjectType } from "./types";
+import { identifier } from "./sqlName";
 
 type ObjectName = Pick<ObjectInfo, "name" | "owner" | "object_type">;
 export type DraftAction = "create" | "rename" | "drop" | "account" | "privileges";
-const identifier = (name: string) => '"' + name.replace(/"/g, '""') + '"';
 const qualified = ({ owner, name }: ObjectName) => owner ? identifier(owner) + "." + identifier(name) : identifier(name);
 const globalKinds: Partial<Record<ObjectType, string>> = {
   User: "USER", Role: "ROLE", Profile: "PROFILE", Tablespace: "TABLESPACE", Directory: "DIRECTORY",

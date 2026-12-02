@@ -1,3 +1,4 @@
+import { identifier } from "./sqlName";
 import type {
   Completion,
   CompletionContext,
@@ -44,7 +45,6 @@ const targetPattern = new RegExp(
   "u",
 );
 const validWord = new RegExp(String.raw`^[\p{L}\p{N}_$#]*$`, "u");
-const plainName = /^[A-Z][A-Z0-9_$#]*$/;
 const sourceKeywords = new Set(["FROM", "JOIN", "UPDATE", "INTO"]);
 // Palabras que cierran la lista de tablas o no pueden ser un alias.
 const clauseWords = new Set([
@@ -126,8 +126,7 @@ const isName = (token: Token | undefined): token is Token =>
   !!token && wholeName.test(token.text);
 const nameOf = (text: string) =>
   text.startsWith('"') ? text.slice(1, -1) : text.toUpperCase();
-const quoted = (value: string) =>
-  plainName.test(value) ? value : `"${value.replace(/"/g, '""')}"`;
+const quoted = identifier;
 
 export interface StatementTable {
   ref: TableReference;
