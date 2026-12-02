@@ -69,6 +69,27 @@ export function printQuery(outcome: ExecOutcome, state: SqlplusState, ctx: Sqlpl
   for (const line of formatTable(query.columns, query.page.rows, state.settings)) ctx.print(line, "output");
 }
 
+/** Tipo completo como lo muestra SQL*Plus: `VARCHAR2(30)`, `NUMBER(10,2)`. Igual que `column_type` en Rust. */
+export function columnType([dataType, length, precision, scale, chars, used]: readonly (string | null)[]): string {
+  const type = dataType ?? "";
+  switch (type) {
+    case "VARCHAR2": case "CHAR": case "VARCHAR":
+      return used === "C" ? `${type}(${chars} CHAR)` : `${type}(${length})`;
+    case "NVARCHAR2": case "NCHAR":
+      return `${type}(${chars})`;
+    case "RAW": case "UROWID":
+      return `${type}(${length})`;
+    case "FLOAT":
+      return precision ? `FLOAT(${precision})` : type;
+    case "NUMBER":
+      if (precision) return scale && scale !== "0" ? `NUMBER(${precision},${scale})` : `NUMBER(${precision})`;
+      if (scale === null || scale === undefined) return "NUMBER";
+      return scale === "0" ? "NUMBER(38)" : `NUMBER(38,${scale})`;
+    default:
+      return type;
+  }
+}
+
 export async function describeObject(target: string, state: SqlplusState, ctx: SqlplusCtx) {
   const text = target.trim();
   const name = nameParts(text);
@@ -89,10 +110,25 @@ export async function describeObject(target: string, state: SqlplusState, ctx: S
   }
   const [owner, objectName, type] = object;
   const binds = [bind("owner", owner), bind("name", objectName)];
-  const details = type === "TABLE" || type === "VIEW" || type === "MATERIALIZED VIEW"
-    ? "SELECT column_name, data_type, data_length, nullable FROM ALL_TAB_COLUMNS" +
-      " WHERE owner = :owner AND table_name = :name ORDER BY column_id"
-    : "SELECT object_name, overload, argument_name, data_type, in_out, position FROM ALL_ARGUMENTS" +
+  if (type === "TABLE" || type === "VIEW" || type === "MATERIALIZED VIEW") {
+    const columns = result(await ctx.query(
+      "SELECT column_name, nullable, data_type, data_length, data_precision, data_scale, char_length, char_used" +
+        " FROM ALL_TAB_COLUMNS WHERE owner = :owner AND table_name = :name ORDER BY column_id",
+      binds,
+    ));
+    if (!columns?.page.rows.length) {
+      ctx.print("Sin resultados");
+      return;
+    }
+    // Como el DESC de SQL*Plus: Name, Null? y el tipo con su longitud.
+    const heading = ["Name", "Null?", "Type"].map((name) => ({ name, type_name: "VARCHAR2", numeric: false, lob: false }));
+    const lines = columns.page.rows.map(([name, nullable, ...size]) =>
+      [name, nullable === "N" ? "NOT NULL" : "", columnType(size)]);
+    for (const line of formatTable(heading, lines, state.settings)) ctx.print(line, "output");
+    return;
+  }
+  const details =
+    "SELECT object_name, overload, argument_name, data_type, in_out, position FROM ALL_ARGUMENTS" +
       " WHERE owner = :owner AND data_level = 0 AND " +
       (type === "PACKAGE" ? "package_name = :name" : "package_name IS NULL AND object_name = :name") +
       " ORDER BY object_name, overload, sequence";

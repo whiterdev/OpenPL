@@ -499,22 +499,65 @@ pub struct ObjectColumn {
     nullable: bool,
 }
 
+/// Datos de tamaño de una columna de `ALL_TAB_COLUMNS`.
+pub struct ColumnSize {
+    pub data_type: String,
+    pub length: i64,
+    pub precision: Option<i64>,
+    pub scale: Option<i64>,
+    pub chars: i64,
+    /// `B` (bytes) o `C` (caracteres) en los tipos de texto.
+    pub used: Option<String>,
+}
+
+/// Tipo completo como lo muestran SQL*Plus y PL/SQL Developer: `VARCHAR2(30)`, `NUMBER(10,2)`.
+pub fn column_type(c: &ColumnSize) -> String {
+    let t = c.data_type.as_str();
+    match t {
+        "VARCHAR2" | "CHAR" if c.used.as_deref() == Some("C") => format!("{t}({} CHAR)", c.chars),
+        "VARCHAR2" | "CHAR" | "VARCHAR" => format!("{t}({})", c.length),
+        "NVARCHAR2" | "NCHAR" => format!("{t}({})", c.chars),
+        "RAW" | "UROWID" => format!("{t}({})", c.length),
+        "FLOAT" => c
+            .precision
+            .map_or_else(|| t.to_string(), |p| format!("{t}({p})")),
+        "NUMBER" => match (c.precision, c.scale) {
+            (Some(p), Some(0) | None) => format!("NUMBER({p})"),
+            (Some(p), Some(s)) => format!("NUMBER({p},{s})"),
+            (None, Some(0)) => "NUMBER(38)".to_string(),
+            (None, Some(s)) => format!("NUMBER(38,{s})"),
+            (None, None) => "NUMBER".to_string(),
+        },
+        _ => t.to_string(),
+    }
+}
+
 pub fn describe_columns(
     conn: &DbConn,
     owner: &str,
     name: &str,
 ) -> Result<Vec<ObjectColumn>, DbError> {
+    type Row = (
+        String,
+        String,
+        i64,
+        Option<i64>,
+        Option<i64>,
+        i64,
+        Option<String>,
+        String,
+    );
     conn.raw()
-        .query_as::<(String, String, String)>(
-            "SELECT column_name, data_type, nullable FROM all_tab_columns
-             WHERE owner = :1 AND table_name = :2 ORDER BY column_id",
+        .query_as::<Row>(
+            "SELECT column_name, data_type, data_length, data_precision, data_scale, char_length, char_used, nullable
+             FROM all_tab_columns WHERE owner = :1 AND table_name = :2 ORDER BY column_id",
             &[&owner, &name],
         )?
         .map(|row| {
-            let (name, data_type, nullable) = row?;
+            let (name, data_type, length, precision, scale, chars, used, nullable) = row?;
             Ok(ObjectColumn {
                 name,
-                data_type,
+                data_type: column_type(&ColumnSize { data_type, length, precision, scale, chars, used }),
                 nullable: nullable == "Y",
             })
         })
@@ -651,6 +694,53 @@ pub fn object_columns(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn ty(
+        data_type: &str,
+        length: i64,
+        precision: Option<i64>,
+        scale: Option<i64>,
+        chars: i64,
+        used: Option<&str>,
+    ) -> String {
+        column_type(&ColumnSize {
+            data_type: data_type.into(),
+            length,
+            precision,
+            scale,
+            chars,
+            used: used.map(Into::into),
+        })
+    }
+
+    #[test]
+    fn tipo_de_columna_con_longitud_como_sqlplus() {
+        assert_eq!(
+            ty("VARCHAR2", 30, None, None, 30, Some("B")),
+            "VARCHAR2(30)"
+        );
+        assert_eq!(
+            ty("VARCHAR2", 120, None, None, 30, Some("C")),
+            "VARCHAR2(30 CHAR)"
+        );
+        assert_eq!(ty("CHAR", 1, None, None, 1, Some("B")), "CHAR(1)");
+        assert_eq!(
+            ty("NVARCHAR2", 100, None, None, 50, Some("C")),
+            "NVARCHAR2(50)"
+        );
+        assert_eq!(ty("RAW", 16, None, None, 0, None), "RAW(16)");
+        assert_eq!(ty("NUMBER", 22, None, None, 0, None), "NUMBER");
+        assert_eq!(ty("NUMBER", 22, Some(10), Some(0), 0, None), "NUMBER(10)");
+        assert_eq!(ty("NUMBER", 22, Some(10), Some(2), 0, None), "NUMBER(10,2)");
+        assert_eq!(ty("NUMBER", 22, None, Some(0), 0, None), "NUMBER(38)");
+        assert_eq!(ty("FLOAT", 22, Some(126), None, 0, None), "FLOAT(126)");
+        assert_eq!(ty("DATE", 7, None, None, 0, None), "DATE");
+        assert_eq!(
+            ty("TIMESTAMP(6)", 11, None, Some(6), 0, None),
+            "TIMESTAMP(6)"
+        );
+        assert_eq!(ty("CLOB", 4000, None, None, 0, None), "CLOB");
+    }
 
     #[test]
     fn patron_de_completado_es_prefijo_literal() {

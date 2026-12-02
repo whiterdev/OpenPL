@@ -4,6 +4,9 @@
 
 ## Resumen
 
+- WAL-137: el editor resalta `%ROWTYPE`, `%NOTFOUND`, `PRAGMA AUTONOMOUS_TRANSACTION`, `FORALL`, `BULK COLLECT`, `OTHERS`, tipos como `SYS_REFCURSOR` y funciones de Oracle, como PL/SQL Developer.
+- WAL-138: Describir, la ficha de columnas y `DESC` muestran el tipo con su longitud (`VARCHAR2(30)`, `NUMBER(10,2)`).
+
 - WAL-135: al compilar con errores el cursor va al primer error y las líneas con error quedan resaltadas, como en PL/SQL Developer.
 
 - WAL-133 y WAL-134: como en PL/SQL Developer, el encabezado de un programa abierto se muestra sin comillas innecesarias ni espacios de más, y las consultas generadas usan comillas solo cuando hacen falta y omiten el esquema propio. [Comportamiento](behavior/sql.md).
