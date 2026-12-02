@@ -12,6 +12,19 @@ export interface Release {
 
 export const changelog: Release[] = [
   {
+    version: "1.0.0-beta.20",
+    date: "2026-12-02",
+    changes: [
+      "Ayuda › Novedades muestra qué cambió en cada versión y cómo probarlo.",
+      "Después de actualizar, Novedades se abre sola una vez.",
+      "El diálogo de actualización muestra las novedades de la versión que se va a instalar.",
+    ],
+    tests: [
+      "Al abrir esta versión por primera vez, cerrar el diálogo de conexión: se abre Novedades.",
+      "Ayuda › Novedades: la Beta 20 aparece primera y marcada como instalada.",
+    ],
+  },
+  {
     version: "1.0.0-beta.19",
     date: "2026-12-02",
     changes: [
