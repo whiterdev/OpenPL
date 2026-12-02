@@ -34,6 +34,30 @@ describe("programSyntax", () => {
     expect(comments).toEqual(["-- nota", "/* detalle */"]);
   });
 
+  it("resalta atributos, palabras y funciones de PL/SQL como PL/SQL Developer", () => {
+    const doc = [
+      "G_DOCUMENTO_SAL STK_DOCUMENTO%ROWTYPE;",
+      "G_TOTAL STK_DOCUMENTO.TOTAL%TYPE := NULL;",
+      "PRAGMA AUTONOMOUS_TRANSACTION;",
+      "IF c%NOTFOUND OR c%ISOPEN OR SQL%ROWCOUNT = 0 THEN RAISE_APPLICATION_ERROR(-20001, SQLERRM); END IF;",
+      "FORALL i IN INDICES OF t SAVE EXCEPTIONS INSERT INTO x VALUES t(i);",
+      "SELECT NVL(a, 0), DECODE(b, 1, 'x'), TO_CHAR(SYSDATE) BULK COLLECT INTO t FROM dual;",
+      "EXCEPTION WHEN OTHERS THEN v := TRUE; r SYS_REFCURSOR; n SIMPLE_INTEGER := 0;",
+    ].join("\n");
+    const state = EditorState.create({ doc, extensions: [sql({ dialect: oracleDialect })] });
+    const plain = new Set<string>();
+    const styled = new Set<string>();
+    highlightTree(syntaxTree(state), programSyntax, (from, to) => styled.add(doc.slice(from, to).toUpperCase()));
+    for (const word of ["ROWTYPE", "TYPE", "NULL", "PRAGMA", "AUTONOMOUS_TRANSACTION", "NOTFOUND", "ISOPEN", "ROWCOUNT",
+      "RAISE_APPLICATION_ERROR", "SQLERRM", "FORALL", "INDICES", "SAVE", "EXCEPTIONS", "NVL", "DECODE", "TO_CHAR",
+      "SYSDATE", "BULK", "COLLECT", "OTHERS", "TRUE", "SYS_REFCURSOR", "SIMPLE_INTEGER"]) {
+      if (!styled.has(word)) plain.add(word);
+    }
+    expect([...plain]).toEqual([]);
+    expect(styled.has("STK_DOCUMENTO")).toBe(false);
+    expect(styled.has("G_DOCUMENTO_SAL")).toBe(false);
+  });
+
   it("los comentarios tienen otra clase que las palabras clave", () => {
     const comment = programSyntax.style([tags.comment]);
     expect(comment).toBeTruthy();

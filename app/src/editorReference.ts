@@ -2,8 +2,25 @@ import { ensureSyntaxTree } from "@codemirror/language";
 import { PLSQL, SQLDialect } from "@codemirror/lang-sql";
 import type { EditorState } from "@codemirror/state";
 
+// Palabras de PL/SQL que el dialecto de CodeMirror no trae y PL/SQL Developer sí resalta.
+const extraKeywords = `rowtype found notfound isopen rowcount bulk_rowcount bulk_exceptions bulk collect forall
+  save exceptions indices varray nocopy autonomous_transaction serially_reusable restrict_references
+  pipelined pipe result_cache deterministic parallel_enable authid definer current_user merge matched others
+  over within rollup cube nulls first last`;
+const extraTypes = `naturaln simple_integer simple_float simple_double binary_float binary_double sys_refcursor
+  urowid signtype nclob xmltype anydata`;
+const extraBuiltins = `sqlerrm sqlcode raise_application_error nvl nvl2 decode to_char to_date to_number
+  to_timestamp to_clob sysdate systimestamp current_date substr instr length trim ltrim rtrim upper lower initcap
+  lpad rpad round trunc abs mod power sqrt sign ceil floor sum max min avg count coalesce nullif greatest least
+  add_months last_day months_between next_day extract row_number rank dense_rank listagg regexp_like
+  regexp_substr regexp_replace regexp_instr regexp_count chr ascii translate`;
+const words = (list: string) => list.split(/\s+/).filter(Boolean).join(" ");
+
 export const oracleDialect = SQLDialect.define({
   ...PLSQL.spec,
+  keywords: `${PLSQL.spec.keywords} ${words(extraKeywords)}`,
+  types: `${PLSQL.spec.types ?? ""} ${words(extraTypes)}`,
+  builtin: `${PLSQL.spec.builtin ?? ""} ${words(extraBuiltins)}`,
   doubleQuotedStrings: false,
 });
 
