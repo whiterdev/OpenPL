@@ -4,6 +4,8 @@
 
 ## Resumen
 
+- WAL-132 (GitHub #22): zoom de letra como Notepad. Ctrl + rueda, Ctrl + y Ctrl - cambian la letra de editores, consola y grilla entre 50 % y 300 %; Ctrl 0 vuelve al 100 %. Se recuerda al reabrir. [Comportamiento](behavior/sql.md).
+
 - WAL-131: al abrir una ventana SQL o volver a su pestaña, el foco queda en el editor sin hacer clic. Ctrl A fuera de un campo de texto o de la grilla selecciona el texto del editor activo en vez de la interfaz.
 
 - GitHub #19: clic derecho en una pestaña cierra varias ventanas a la vez (otras, SQL, programas o todas) y **Archivo > Cerrar todas** cierra todo. Las ventanas SQL con transacción abierta quedan abiertas con un aviso. [Comportamiento](behavior/programa.md).

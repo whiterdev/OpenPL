@@ -42,6 +42,7 @@ import { ContextMenu, type ContextItem } from "./components/ContextMenu";
 import { EditorView } from "@codemirror/view";
 import { selectAll } from "@codemirror/commands";
 import { closeNotice, closeScopes, discardMessage, planClose } from "./closeTabs";
+import { ZoomContext, loadZoom, saveZoom, stepZoom, zoomLabel } from "./zoom";
 import { CommandPalette } from "./components/CommandPalette";
 import { routineDraft, type RoutineOverload } from "./routineTest";
 import { parseTestFile, type TestSettings } from "./testFile";
@@ -203,6 +204,13 @@ export default function App() {
   const closeRoutineOptions = useCallback(() => setRoutineOptions(null), []);
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; tab: ProgramTab } | null>(null);
   const closeTabMenu = useCallback(() => setTabMenu(null), []);
+  const [zoom, setZoom] = useState(loadZoom);
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty("--code-zoom", String(zoom));
+    saveZoom(zoom);
+    // CodeMirror mide el alto de línea una vez: con otra letra hay que volver a medir.
+    for (const editor of document.querySelectorAll<HTMLElement>(".cm-editor")) EditorView.findFromDOM(editor)?.requestMeasure();
+  }, [zoom]);
   const closeNewMenu = useCallback(() => setNewMenu(null), []);
   const newButton = useRef<HTMLButtonElement>(null);
   const pick = (run: () => void) => () => {
@@ -381,6 +389,9 @@ export default function App() {
     autoReplace: () => setTool("scripts"),
     palette: () => setShowPalette(true),
     checkUpdates: () => void checkUpdates("manual"),
+    zoomIn: () => setZoom((current) => stepZoom(current, 1)),
+    zoomOut: () => setZoom((current) => stepZoom(current, -1)),
+    zoomReset: () => setZoom(1),
   };
 
   useLayoutEffect(() => {
@@ -427,9 +438,11 @@ export default function App() {
         return;
       e.preventDefault();
     };
-    // Ctrl + rueda haría zoom del webview.
+    // Ctrl + rueda cambia el zoom de la letra en lugar del zoom del webview.
     const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey) e.preventDefault();
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      if (e.deltaY) setZoom((current) => stepZoom(current, e.deltaY < 0 ? 1 : -1));
     };
     // Los botones laterales del mouse (3 y 4) navegan atrás y adelante.
     const onSideButton = (e: MouseEvent) => {
@@ -1221,6 +1234,10 @@ export default function App() {
         run("moveTabLeft"),
         run("moveTabRight"),
         "sep",
+        run("zoomIn"),
+        run("zoomOut"),
+        run("zoomReset"),
+        "sep",
         run("customizeUi"),
         run("autoReplace"),
       ],
@@ -1258,6 +1275,7 @@ export default function App() {
     );
 
   return (
+    <ZoomContext.Provider value={zoom}>
     <div className="shell">
       <header className="titlebar">
         <Logo size={18} />
@@ -1704,6 +1722,13 @@ export default function App() {
           </span>
         )}
         <span style={{ flex: 1 }} />
+        {zoom !== 1 && (
+          <button className="status-zoom" onClick={() => setZoom(1)}
+            aria-label={`Zoom ${zoomLabel(zoom)}. Volver al 100 %`}
+            title={`${commands.zoomReset.label}  ${formatKeys(commands.zoomReset.keys!)}`}>
+            {zoomLabel(zoom)}
+          </button>
+        )}
         {active && <span>Oracle {active.serverVersion}</span>}
         {client.version && <span>Instant Client {client.version}</span>}
       </footer>
@@ -1762,5 +1787,6 @@ export default function App() {
       {draft && <ObjectDraftDialog object={draft.object} action={draft.action} onClose={() => setDraft(null)}
         onPrepare={(sql) => { void openSql(draft.connection, sql); setDraft(null); }} />}
     </div>
+    </ZoomContext.Provider>
   );
 }

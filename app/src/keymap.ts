@@ -66,7 +66,10 @@ export type CommandId =
   | "moveTabRight"
   | "clearConsole"
   | "viewCell"
-  | "checkUpdates";
+  | "checkUpdates"
+  | "zoomIn"
+  | "zoomOut"
+  | "zoomReset";
 
 export interface Command {
   id: CommandId;
@@ -108,6 +111,9 @@ const list: Command[] = [
   { id: "save", label: "Guardar", keys: "Ctrl+S" },
   { id: "closeTab", label: "Cerrar pestaña", keys: "Ctrl+W" },
   { id: "closeAllTabs", label: "Cerrar todas" },
+  { id: "zoomIn", label: "Acercar", keys: "Ctrl+Plus" },
+  { id: "zoomOut", label: "Alejar", keys: "Ctrl+-" },
+  { id: "zoomReset", label: "Zoom al 100 %", keys: "Ctrl+0" },
   { id: "spec", label: "Spec", keys: "Alt+S" },
   { id: "body", label: "Body", keys: "Alt+B" },
   { id: "sideBySide", label: "Spec y Body lado a lado", keys: "Ctrl+\\" },
@@ -175,7 +181,7 @@ export const commands = Object.fromEntries(
 export function formatKeys(keys: string): string {
   return keys
     .split("+")
-    .map((k) => (k === "Escape" ? "Esc" : k))
+    .map((k) => (k === "Escape" ? "Esc" : k === "Plus" ? "+" : k))
     .join(" ");
 }
 
@@ -243,10 +249,28 @@ export function isWebviewKey(e: KeyLike): boolean {
  * Maneja una tecla contra el registro y devuelve true si una acción la manejó.
  * Solo se bloquea la tecla si la acción la manejó (no devolvió false) o si es del webview.
  */
+/**
+ * Zoom de letra. Va aparte de `matches` porque + y = dependen de la distribución del teclado,
+ * con o sin Shift. Ctrl + rueda hace lo mismo.
+ */
+export function zoomCommand(e: KeyLike): "zoomIn" | "zoomOut" | "zoomReset" | null {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.getModifierState?.("AltGraph")) return null;
+  if (e.key === "+" || e.key === "=") return "zoomIn";
+  if (e.key === "-") return "zoomOut";
+  if (e.key === "0" && !e.shiftKey) return "zoomReset";
+  return null;
+}
+
 export function handleShortcut(
   e: KeyLike & { preventDefault: () => void },
   actions: Partial<Record<CommandId, () => void | boolean>>,
 ): boolean {
+  const zoom = zoomCommand(e);
+  if (zoom) {
+    e.preventDefault();
+    actions[zoom]?.();
+    return true;
+  }
   for (const c of list) {
     const bound = [c.keys, ...(c.alt ?? [])];
     if (!bound.some((k) => k && matches(e, k))) continue;

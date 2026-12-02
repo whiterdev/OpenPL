@@ -5,6 +5,7 @@ import { ResultGrid, type CellPosition } from "./ResultGrid";
 import type { SqlColumn } from "../types";
 import type { Cell } from "../gridEdits";
 import { copyGridCells, gridTotal } from "../gridSelection";
+import { ZoomContext } from "../zoom";
 
 const columns: SqlColumn[] = [
   { name: "ID", type_name: "NUMBER", numeric: true, lob: false },
@@ -212,4 +213,18 @@ test("una consulta nueva reinicia los anchos", () => {
   expect(header().style.gridTemplateColumns).toBe("64px 64px 81px");
   rerender(grid(2));
   expect(header().style.gridTemplateColumns).toBe("64px 64px 65px");
+});
+
+test("con zoom las filas y columnas crecen en proporción", () => {
+  const { rerender } = render(grid());
+  const second = () => screen.getAllByRole("row")[2] as HTMLElement;
+  const columnsOf = () => header().style.gridTemplateColumns;
+  expect(second().style.transform).toBe("translateY(24px)");
+  expect(columnsOf().startsWith("64px ")).toBe(true);
+  const base = columnsOf();
+  rerender(<ZoomContext.Provider value={1.5}>{grid()}</ZoomContext.Provider>);
+  expect(second().style.transform).toBe("translateY(36px)");
+  expect(screen.getByRole("grid").style.getPropertyValue("--grid-row")).toBe("36px");
+  expect(columnsOf().startsWith("96px ")).toBe(true);
+  expect(columnsOf()).not.toBe(base);
 });

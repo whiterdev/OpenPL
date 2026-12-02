@@ -558,12 +558,32 @@ test("las teclas del webview se bloquean con y sin diálogo abierto", async () =
   }
 });
 
-test("Ctrl rueda no hace zoom", async () => {
+test("Ctrl rueda y Ctrl + cambian el zoom de la letra, no el del webview", async () => {
   windowEvents.close.mockResolvedValue(() => {});
+  localStorage.removeItem("openpl.zoom");
   render(<App />);
-  await screen.findByRole("button", { name: "Cancelar" });
+  fireEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
+  const zoom = () => document.documentElement.style.getPropertyValue("--code-zoom");
+  expect(zoom()).toBe("1");
+  expect(screen.queryByRole("button", { name: /Zoom/ })).not.toBeInTheDocument();
   expect(fireEvent.wheel(document.body, { ctrlKey: true, deltaY: -100 })).toBe(false);
+  expect(zoom()).toBe("1.1");
+  let handled = false;
+  act(() => { handled = press(document.body, { key: "+", ctrlKey: true }); });
+  expect(handled).toBe(true);
+  expect(zoom()).toBe("1.2");
+  expect(localStorage.getItem("openpl.zoom")).toBe("1.2");
+  expect(screen.getByRole("button", { name: "Zoom 120 %. Volver al 100 %" })).toBeVisible();
+  act(() => { handled = press(document.body, { key: "-", ctrlKey: true }); });
+  expect(handled).toBe(true);
+  expect(zoom()).toBe("1.1");
   expect(fireEvent.wheel(document.body, { deltaY: -100 })).toBe(true);
+  expect(zoom()).toBe("1.1");
+  fireEvent.click(screen.getByRole("button", { name: "Ver" }));
+  expect(screen.getByRole("menuitem", { name: /Acercar/ })).toBeEnabled();
+  fireEvent.click(screen.getByRole("menuitem", { name: /Zoom al 100 %/ }));
+  expect(zoom()).toBe("1");
+  localStorage.removeItem("openpl.zoom");
 });
 
 test("los botones laterales del mouse no navegan", async () => {

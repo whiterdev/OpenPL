@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
+import { ZoomContext } from "../zoom";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp, ArrowsDownUp, Funnel, Minus, PencilSimple, Plus, SelectionAll, WarningCircle } from "@phosphor-icons/react";
 import type { SqlColumn } from "../types";
@@ -35,8 +36,8 @@ interface Props {
   insertTable?: string[];
 }
 
-const ROW = 24;
-const ROW_HEADER = 64;
+const BASE_ROW = 24;
+const BASE_ROW_HEADER = 64;
 const TOTAL_LABELS: Record<GridTotal, string> = {
   count: "Conteo", sum: "Suma", max: "Máximo", min: "Mínimo", average: "Promedio",
 };
@@ -48,10 +49,10 @@ const STATUS_LABEL: Record<RowStatus, string> = {
 };
 const STATUS_ICON = { update: PencilSimple, delete: Minus, insert: Plus, conflict: WarningCircle };
 
-const columnWidth = (column: SqlColumn, rows: Cell[][], index: number) => {
+const columnWidth = (column: SqlColumn, rows: Cell[][], index: number, zoom: number) => {
   let longest = column.name.length;
   for (const row of rows.slice(0, 100)) longest = Math.max(longest, (row[index] ?? "NULL").length);
-  return Math.min(360, Math.max(64, longest * 7.5 + 20));
+  return Math.round(Math.min(360, Math.max(64, longest * 7.5 + 20)) * zoom);
 };
 const RESIZE = { min: 40, max: 1200, step: 16 };
 const clampWidth = (width: number) => Math.min(RESIZE.max, Math.max(RESIZE.min, Math.round(width)));
@@ -64,6 +65,10 @@ export function ResultGrid(props: Props) {
   const rows = useMemo(() => indexes ? indexes.map((index) => sourceRows[index]) : sourceRows, [indexes, sourceRows]);
   const status = useMemo(() => indexes ? indexes.map((index) => sourceStatus[index]) : sourceStatus, [indexes, sourceStatus]);
   const sort = activeView?.sort;
+  // Con zoom la letra crece y la geometría fija de la grilla crece con ella.
+  const zoom = useContext(ZoomContext);
+  const ROW = Math.round(BASE_ROW * zoom);
+  const ROW_HEADER = Math.round(BASE_ROW_HEADER * zoom);
   const headerHeight = activeView?.open ? ROW * 2 : ROW;
   function updateView(change: Partial<NonNullable<typeof view>>) {
     setView({ queryKey, filters: {}, open: false, ...activeView, ...change });
@@ -79,15 +84,15 @@ export function ResultGrid(props: Props) {
   const [copyError, setCopyError] = useState(false);
   const [viewer, setViewer] = useState<{ column: SqlColumn; value: Cell } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
-  const autoWidths = useMemo(() => columns.map((c, i) => columnWidth(c, rows, i)),
+  const autoWidths = useMemo(() => columns.map((c, i) => columnWidth(c, rows, i, zoom)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [queryKey, columns]);
+    [queryKey, columns, zoom]);
   // Los anchos ajustados a mano valen solo para la consulta y las columnas con que se ajustaron.
   const [resized, setResized] = useState<{ queryKey: number; columns: SqlColumn[]; widths: number[] } | null>(null);
   const widths = resized && resized.queryKey === queryKey && resized.columns === columns ? resized.widths : autoWidths;
   const setWidth = (index: number, width: number) =>
     setResized({ queryKey, columns, widths: widths.map((w, i) => (i === index ? clampWidth(width) : w)) });
-  const template = `64px ${widths.map((w) => `${w}px`).join(" ")}`;
+  const template = `${ROW_HEADER}px ${widths.map((w) => `${w}px`).join(" ")}`;
   const virtualized = rows.length > VIRTUALIZE_ABOVE;
   const virtual = useVirtualizer({
     count: virtualized ? rows.length : 0,
@@ -95,6 +100,7 @@ export function ResultGrid(props: Props) {
     estimateSize: () => ROW,
     overscan: 20,
   });
+  useEffect(() => { if (virtualized) virtual.measure(); }, [ROW, virtualized, virtual]);
   const items = virtualized ? virtual.getVirtualItems() : rows.map((_, index) => ({ index, start: index * ROW }));
 
   useEffect(() => { if (!editable) setEditing(null); }, [editable]);
@@ -240,7 +246,7 @@ export function ResultGrid(props: Props) {
       <div role="grid" aria-label="Resultados" aria-rowcount={rows.length + 1 + Number(totalValues.length > 0)} aria-readonly={!editable}
         aria-activedescendant={activeId} aria-multiselectable="true"
         className={`sql-grid${editable ? " editing" : ""}`}
-        style={{ width: 64 + widths.reduce((a, b) => a + b, 0) }}>
+        style={{ width: ROW_HEADER + widths.reduce((a, b) => a + b, 0), "--grid-row": `${ROW}px` } as CSSProperties}>
         <div role="row" className="sql-row sql-head" style={{ gridTemplateColumns: template }}>
           <div role="columnheader" aria-label="Fila" className="sql-cell sql-rownum sql-selector">
             <button type="button" aria-label={commands.selectGridRows.label} aria-pressed={selected?.scope === "all"}
