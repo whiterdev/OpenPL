@@ -4,6 +4,8 @@
 
 ## Resumen
 
+- WAL-135: al compilar con errores el cursor va al primer error y las líneas con error quedan resaltadas, como en PL/SQL Developer.
+
 - WAL-133 y WAL-134: como en PL/SQL Developer, el encabezado de un programa abierto se muestra sin comillas innecesarias ni espacios de más, y las consultas generadas usan comillas solo cuando hacen falta y omiten el esquema propio. [Comportamiento](behavior/sql.md).
 
 - WAL-132 (GitHub #22): zoom de letra como Notepad. Ctrl + rueda, Ctrl + y Ctrl - cambian la letra de editores, consola y grilla entre 50 % y 300 %; Ctrl 0 vuelve al 100 %. Se recuerda al reabrir. [Comportamiento](behavior/sql.md).
