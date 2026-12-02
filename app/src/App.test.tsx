@@ -1655,3 +1655,24 @@ test("al abrir un paquete el encabezado se muestra sin comillas ni espacios de m
   expect(editor).toHaveTextContent("CREATE OR REPLACE PACKAGE COMI010 IS");
   expect(editor).not.toHaveTextContent('"COMI010"');
 });
+
+test("después de actualizar abre Novedades una vez y también desde Ayuda", async () => {
+  windowEvents.close.mockResolvedValue(() => {});
+  localStorage.setItem("openpl.seenVersion", "1.0.0-beta.1");
+  const { unmount } = render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Novedades" }));
+  expect(dialog.getAllByText("Qué cambió").length).toBeGreaterThan(0);
+  expect(dialog.getAllByText("Cómo probarlo").length).toBeGreaterThan(0);
+  expect(dialog.getByText(/instalada/)).toBeVisible();
+  fireEvent.click(dialog.getByRole("button", { name: "Cerrar" }));
+  expect(screen.queryByRole("dialog", { name: "Novedades" })).not.toBeInTheDocument();
+  unmount();
+
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
+  expect(screen.queryByRole("dialog", { name: "Novedades" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Ayuda" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: /Novedades/ }));
+  expect(await screen.findByRole("dialog", { name: "Novedades" })).toBeVisible();
+});

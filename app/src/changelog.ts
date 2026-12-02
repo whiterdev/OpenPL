@@ -1,0 +1,123 @@
+// Novedades por versión, la más nueva primero. Cada release agrega su entrada aquí:
+// la app las muestra en Ayuda › Novedades y el workflow de release arma con ellas las notas
+// de GitHub y del diálogo de actualización (scripts/release-notes.ts).
+// Sin imports: el script de release lo carga con Node directamente.
+
+export interface Release {
+  version: string;
+  date: string;
+  changes: string[];
+  tests: string[];
+}
+
+export const changelog: Release[] = [
+  {
+    version: "1.0.0-beta.19",
+    date: "2026-12-02",
+    changes: [
+      "El editor resalta %ROWTYPE, %NOTFOUND, %ISOPEN, %ROWCOUNT, PRAGMA AUTONOMOUS_TRANSACTION, FORALL, BULK COLLECT, OTHERS, tipos como SYS_REFCURSOR y funciones de Oracle como NVL, TO_CHAR y SQLERRM.",
+      "Describir, la ficha de columnas y el autocompletado muestran el tipo con su longitud: VARCHAR2(30), NUMBER(10,2).",
+      "DESC en la consola muestra Name, Null? y Type, como SQL*Plus.",
+    ],
+    tests: [
+      "Abrir un paquete con variables %ROWTYPE: ROWTYPE se ve con color.",
+      "Clic derecho en una tabla › Describir: los tipos muestran su longitud.",
+      "En la consola: DESC de una tabla.",
+    ],
+  },
+  {
+    version: "1.0.0-beta.18",
+    date: "2026-12-02",
+    changes: ["Los comentarios del editor se ven con letra normal, sin cursiva."],
+    tests: ["Abrir un paquete con comentarios -- y /* */: se ven sin cursiva."],
+  },
+  {
+    version: "1.0.0-beta.17",
+    date: "2026-12-02",
+    changes: [
+      "Al abrir un programa, el encabezado se muestra sin comillas innecesarias ni espacios de más: PACKAGE COMI010 IS.",
+      "Consultar datos y Editar datos arman SELECT t.* FROM TABLA t, sin comillas innecesarias y sin el esquema propio.",
+      "Al compilar con errores, el cursor va al primer error y las líneas con error quedan resaltadas.",
+    ],
+    tests: [
+      "Abrir un paquete compilado con comillas: la primera línea se ve sin comillas.",
+      "Clic derecho en una tabla propia › Consultar datos.",
+      "Compilar un paquete con un error a propósito.",
+    ],
+  },
+  {
+    version: "1.0.0-beta.16",
+    date: "2026-12-02",
+    changes: [
+      "Zoom de letra como Notepad: Ctrl + rueda, Ctrl + y Ctrl - cambian la letra de editores, consola y grilla; Ctrl 0 vuelve al 100 %. También en Ver.",
+    ],
+    tests: ["En una ventana SQL con resultados: Ctrl + rueda hacia arriba y después Ctrl 0."],
+  },
+  {
+    version: "1.0.0-beta.15",
+    date: "2026-12-01",
+    changes: [
+      "Al abrir una ventana SQL o volver a su pestaña, el cursor queda en el editor sin hacer clic.",
+      "Ctrl A fuera de un campo de texto selecciona el texto del editor activo, no la interfaz.",
+    ],
+    tests: ["Ctrl N y escribir sin hacer clic.", "Clic en la pestaña y Ctrl A."],
+  },
+  {
+    version: "1.0.0-beta.14",
+    date: "2026-12-01",
+    changes: [
+      "Clic derecho en una pestaña: Cerrar otras, Cerrar ventanas SQL, Cerrar programas y Cerrar todas. También Archivo › Cerrar todas.",
+      "Las ventanas SQL con transacción abierta no se cierran y un aviso dice cuántas siguen abiertas.",
+    ],
+    tests: ["Abrir dos ventanas SQL y un programa; clic derecho en una pestaña › Cerrar ventanas SQL."],
+  },
+  {
+    version: "1.0.0-beta.13",
+    date: "2026-11-30",
+    changes: [
+      "F8 sin selección ejecuta todas las sentencias; Ctrl Enter ejecuta solo la del cursor.",
+      "Cada SELECT abre su propia pestaña de resultado.",
+      "Clic derecho en el panel Estructura: Copiar código y Comentar.",
+    ],
+    tests: [
+      "Escribir dos SELECT en una ventana SQL y apretar F8.",
+      "Clic derecho en una rutina del panel Estructura › Copiar código.",
+    ],
+  },
+];
+
+export function releaseNotes(release: Release): string {
+  return [
+    "Qué cambió",
+    ...release.changes.map((change) => `- ${change}`),
+    "",
+    "Cómo probarlo",
+    ...release.tests.map((test, index) => `${index + 1}. ${test}`),
+  ].join("\n");
+}
+
+const SEEN_KEY = "openpl.seenVersion";
+
+export function markSeen(version: string) {
+  try {
+    localStorage.setItem(SEEN_KEY, version);
+  } catch {
+    // Sin almacenamiento las novedades no se abren solas.
+  }
+}
+
+/** Novedades a abrir solas: la versión actual, si se acaba de actualizar y no se vieron. */
+export function unseenRelease(current: string): Release | null {
+  let seen: string | null = null;
+  try {
+    seen = localStorage.getItem(SEEN_KEY);
+  } catch {
+    return null;
+  }
+  if (seen === null) {
+    markSeen(current);
+    return null;
+  }
+  if (seen === current) return null;
+  return changelog.find((entry) => entry.version === current) ?? null;
+}

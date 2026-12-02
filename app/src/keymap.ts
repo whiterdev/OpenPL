@@ -69,7 +69,8 @@ export type CommandId =
   | "checkUpdates"
   | "zoomIn"
   | "zoomOut"
-  | "zoomReset";
+  | "zoomReset"
+  | "changelog";
 
 export interface Command {
   id: CommandId;
@@ -114,6 +115,7 @@ const list: Command[] = [
   { id: "zoomIn", label: "Acercar", keys: "Ctrl+Plus" },
   { id: "zoomOut", label: "Alejar", keys: "Ctrl+-" },
   { id: "zoomReset", label: "Zoom al 100 %", keys: "Ctrl+0" },
+  { id: "changelog", label: "Novedades" },
   { id: "spec", label: "Spec", keys: "Alt+S" },
   { id: "body", label: "Body", keys: "Alt+B" },
   { id: "sideBySide", label: "Spec y Body lado a lado", keys: "Ctrl+\\" },
