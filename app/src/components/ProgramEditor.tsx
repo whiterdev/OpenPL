@@ -30,6 +30,8 @@ import { scriptReplacement } from "../autoReplace";
 
 export const programSyntax = HighlightStyle.define([
   { tag: tags.keyword, color: "var(--kw)" },
+  // TRUE, FALSE, NULL y funciones propias de Oracle (NVL, TO_CHAR, SQLERRM) con el color de palabra clave.
+  { tag: [tags.bool, tags.null, tags.standard(tags.name)], color: "var(--kw)" },
   { tag: tags.typeName, color: "var(--ty)" },
   { tag: tags.string, color: "var(--st)" },
   { tag: tags.number, color: "var(--nu)" },
