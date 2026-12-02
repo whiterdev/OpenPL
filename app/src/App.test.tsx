@@ -1664,7 +1664,7 @@ test("después de actualizar abre Novedades una vez y también desde Ayuda", asy
   const dialog = within(await screen.findByRole("dialog", { name: "Novedades" }));
   expect(dialog.getAllByText("Qué cambió").length).toBeGreaterThan(0);
   expect(dialog.getAllByText("Cómo probarlo").length).toBeGreaterThan(0);
-  expect(dialog.getByText(/instalada/)).toBeVisible();
+  expect(dialog.getByText(/· instalada$/)).toBeVisible();
   fireEvent.click(dialog.getByRole("button", { name: "Cerrar" }));
   expect(screen.queryByRole("dialog", { name: "Novedades" })).not.toBeInTheDocument();
   unmount();
