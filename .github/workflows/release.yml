@@ -39,6 +39,12 @@ jobs:
             exit 1
           }
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
       - name: Título y notas
         id: notas
         shell: bash
@@ -55,12 +61,16 @@ jobs:
           else
             mensaje=""
           fi
+          # Las novedades salen de app/src/changelog.ts, lo mismo que muestra Ayuda › Novedades.
+          novedades="$(node --experimental-strip-types app/scripts/release-notes.ts "$version")"
           corto="$(git rev-parse --short HEAD)"
           delim="NOTAS_$(date +%s%N)"
           {
             echo "titulo=$titulo"
             echo "cuerpo<<$delim"
-            if [ -n "$mensaje" ]; then
+            if [ -n "$novedades" ]; then
+              printf '%s\n\n' "$novedades"
+            elif [ -n "$mensaje" ]; then
               printf '%s\n\n' "$mensaje"
             fi
             echo "Compilada desde $corto."
@@ -74,11 +84,6 @@ jobs:
       - name: Tests Rust (las pruebas live hacen SKIP)
         run: cargo test --workspace
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: app/package-lock.json
       - name: Tests frontend
         working-directory: app
         run: |

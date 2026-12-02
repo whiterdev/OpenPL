@@ -48,7 +48,7 @@ export function UpdateDialog({ update, progress, onInstall, onLater }: Props) {
           <pre style={{
             maxHeight: 200, overflow: "auto", margin: "0 0 16px", padding: "8px 10px",
             border: "1px solid var(--line)", borderRadius: 4, background: "var(--s0)",
-            color: "var(--text)", fontFamily: "var(--font-code)", fontSize: 12,
+            color: "var(--text)", fontFamily: "var(--font-ui)", fontSize: 12.5, lineHeight: 1.5,
             whiteSpace: "pre-wrap",
           }}>{update.notes}</pre>
         )}

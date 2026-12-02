@@ -29,6 +29,9 @@ import { MenuBar, type MenuDef } from "./components/MenuBar";
 import { ObjectBrowser, SchemaSearch } from "./components/ObjectBrowser";
 import { AutoReplaceDialog } from "./components/AutoReplaceDialog";
 import { ToolsDialog } from "./components/ToolsDialog";
+import { ChangelogDialog } from "./components/ChangelogDialog";
+import { markSeen, unseenRelease } from "./changelog";
+import { version as appVersion } from "../package.json";
 import { ObjectInspector, type Inspection } from "./components/ObjectInspector";
 import { ObjectDraftDialog } from "./components/ObjectDraftDialog";
 import { createDraft, dropDraft, privilegesQuery } from "./objectDraft";
@@ -192,7 +195,9 @@ export default function App() {
   const [states, setStates] = useState<Record<string, SessionState>>({});
   const [showLogin, setShowLogin] = useState(false);
   const [showTheme, setShowTheme] = useState(false);
-  const [tool, setTool] = useState<"search" | "history" | "scripts" | null>(null);
+  const [tool, setTool] = useState<"search" | "history" | "scripts" | "changelog" | null>(null);
+  // Después de actualizar, Novedades se abre una vez al cerrar el diálogo de conexión.
+  const [changelogPending, setChangelogPending] = useState(() => unseenRelease(appVersion) !== null);
   const [statementHistory, setStatementHistory] = useState<{ id: number; connectionId: string; sql: string; ok: boolean }[]>([]);
   const statementId = useRef(0);
   const [showPalette, setShowPalette] = useState(false);
@@ -392,7 +397,15 @@ export default function App() {
     zoomIn: () => setZoom((current) => stepZoom(current, 1)),
     zoomOut: () => setZoom((current) => stepZoom(current, -1)),
     zoomReset: () => setZoom(1),
+    changelog: () => setTool("changelog"),
   };
+
+  useEffect(() => {
+    if (!changelogPending || !client || showLogin || tool || updateOffer) return;
+    setChangelogPending(false);
+    markSeen(appVersion);
+    setTool("changelog");
+  }, [changelogPending, client, showLogin, tool, updateOffer]);
 
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1262,7 +1275,7 @@ export default function App() {
       ],
     },
     { label: "Herramientas", items: [run("test"), run("editData")] },
-    { label: "Ayuda", items: [run("checkUpdates")] },
+    { label: "Ayuda", items: [run("changelog"), run("checkUpdates")] },
   ];
 
   if (!client)
@@ -1751,6 +1764,7 @@ export default function App() {
       {tool === "search" && active && <SchemaSearch key={active.sessionId} connection={active}
         close={() => setTool(null)} onConnectionLost={onConnectionLost}
         open={(object) => { setTool(null); void onOpenObject(object, "definition", active); }} />}
+      {tool === "changelog" && <ChangelogDialog current={appVersion} close={() => setTool(null)} />}
       {tool === "history" && active && (() => {
         const entries = statementHistory.filter((entry) => entry.connectionId === active.sessionId);
         return <ToolsDialog title={commands.statementHistory.label} close={() => setTool(null)}>
