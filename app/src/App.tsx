@@ -120,6 +120,8 @@ const sqlTabActions = [
   "comment",
   "duplicateLine",
   "deleteLine",
+  "upperCase",
+  "lowerCase",
   "undo",
   "redo",
   "indent",

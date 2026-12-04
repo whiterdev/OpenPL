@@ -14,6 +14,7 @@ import { foldCode, unfoldCode } from "@codemirror/language";
 import { gotoLine } from "@codemirror/search";
 import { findNextMatch, findPrevMatch, openFind, openReplace } from "./EditorSearch";
 import { startCompletion } from "@codemirror/autocomplete";
+import { lowerCase, upperCase } from "../editorCase";
 import { copyLineDown, deleteLine, indentLess, indentMore, redo, toggleComment, undo } from "@codemirror/commands";
 import { api } from "../api";
 import { commands, formatKeys, type CommandId } from "../keymap";
@@ -984,6 +985,8 @@ export function SqlWindow({
     comment: inEditor(toggleComment),
     duplicateLine: inEditor(copyLineDown),
     deleteLine: inEditor(deleteLine),
+    upperCase: inEditor(upperCase),
+    lowerCase: inEditor(lowerCase),
     undo: inEditor(undo),
     redo: inEditor(redo),
     indent: inEditor(indentMore),

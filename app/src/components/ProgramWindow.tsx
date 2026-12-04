@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react";
 import { GitDiff, Hammer, SplitVertical, Stop } from "@phosphor-icons/react";
 import { EditorView } from "@codemirror/view";
-import { EditorSelection, Text } from "@codemirror/state";
+import { Text } from "@codemirror/state";
 import { foldCode, unfoldCode } from "@codemirror/language";
 import { startCompletion } from "@codemirror/autocomplete";
 import { gotoLine } from "@codemirror/search";
@@ -10,6 +10,7 @@ import { copyLineDown, deleteLine, indentLess, indentMore, redo, toggleComment, 
 import { api, clipboard } from "../api";
 import { programSymbols } from "../programSymbols";
 import { toggleLineComments } from "../lineComments";
+import { lowerCase, upperCase } from "../editorCase";
 import { commands, formatKeys, type CommandId } from "../keymap";
 import { describeError, type ObjectInfo, type ProgramPart } from "../types";
 import { editorReference } from "../editorReference";
@@ -519,19 +520,6 @@ export function ProgramWindow({
     compile.cancel();
   }
 
-  function changeCase(transform: (value: string) => string) {
-    return runInEditor((view) => view.dispatch(view.state.changeByRange((range) => {
-      const insert = transform(view.state.sliceDoc(range.from, range.to));
-      const end = range.from + insert.length;
-      return {
-        changes: { from: range.from, to: range.to, insert },
-        range: range.anchor <= range.head
-          ? EditorSelection.range(range.from, end)
-          : EditorSelection.range(end, range.from),
-      };
-    })));
-  }
-
   const canCompile = !!compile && !!compilationTarget && !readOnly;
   const readOnlyItem = onReadOnlyChange && {
     label: "Solo lectura",
@@ -584,8 +572,8 @@ export function ProgramWindow({
       comment: runInEditor(toggleComment),
       duplicateLine: runInEditor(copyLineDown),
       deleteLine: runInEditor(deleteLine),
-      upperCase: changeCase((value) => value.toUpperCase()),
-      lowerCase: changeCase((value) => value.toLowerCase()),
+      upperCase: runInEditor(upperCase),
+      lowerCase: runInEditor(lowerCase),
       undo: runInEditor(undo),
       redo: runInEditor(redo),
       indent: runInEditor(indentMore),
