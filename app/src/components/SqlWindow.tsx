@@ -1028,22 +1028,26 @@ export function SqlWindow({
   const insertSource = activeQuery?.sql;
   const insertTarget = useMemo(() => insertSource ? editableQuery(insertSource)?.table : undefined, [insertSource]);
   const insertTable = editSession?.target ?? insertTarget;
-  const visibleColumns: SqlColumn[] = grid ? grid.columns.slice(offset) : [];
-  const displayRows: Cell[][] = grid ? [
+  // Memorizadas: cada tecla o movimiento del cursor vuelve a pintar la ventana y, con filas nuevas,
+  // la grilla recalcularía anchos recorriendo todas las filas (con miles, el editor se traba).
+  const visibleColumns: SqlColumn[] = useMemo(() => grid ? grid.columns.slice(offset) : [], [grid, offset]);
+  const displayRows: Cell[][] = useMemo(() => grid ? [
     ...grid.rows.map((row, index) => {
       const cells = row.slice(offset);
       const edit = pending.edits[index];
       return edit?.kind === "update" ? cells.map((cell, c) => (c in edit.values ? edit.values[c] : cell)) : cells;
     }),
     ...pending.inserts,
-  ] : [];
-  const conflictRows = new Set(conflicts?.list.map((c) => conflicts.rowsOf[c.index]) ?? []);
-  const status: (RowStatus | null)[] = displayRows.map((_, row) => {
-    if (conflictRows.has(row)) return "conflict";
-    if (grid && row >= grid.rows.length) return "insert";
-    const edit = pending.edits[row];
-    return edit ? (edit.kind === "delete" ? "delete" : "update") : null;
-  });
+  ] : [], [grid, offset, pending]);
+  const status: (RowStatus | null)[] = useMemo(() => {
+    const conflictRows = new Set(conflicts?.list.map((c) => conflicts.rowsOf[c.index]) ?? []);
+    return displayRows.map((_, row) => {
+      if (conflictRows.has(row)) return "conflict";
+      if (grid && row >= grid.rows.length) return "insert";
+      const edit = pending.edits[row];
+      return edit ? (edit.kind === "delete" ? "delete" : "update") : null;
+    });
+  }, [displayRows, conflicts, grid, pending]);
   const isModified = (row: number, col: number) => {
     const edit = pending.edits[row];
     return edit?.kind === "update" && col in edit.values;
