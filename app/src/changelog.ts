@@ -12,6 +12,19 @@ export interface Release {
 
 export const changelog: Release[] = [
   {
+    version: "1.0.0-beta.21",
+    date: "2026-12-04",
+    changes: [
+      "Mayúsculas (Ctrl Shift U) y Minúsculas (Ctrl Alt U) funcionan en la ventana SQL. Sin selección cambian la palabra bajo el cursor.",
+      "Mientras algo está en curso, la barra muestra cuánto lleva: Ejecutando 12 s, Trayendo filas, Aplicando cambios, Compilando. Pasado el minuto: 1:05.",
+    ],
+    tests: [
+      "En una ventana SQL seleccionar texto y apretar Ctrl Shift U; después poner el cursor en una palabra y apretar Ctrl Alt U.",
+      "Ejecutar una consulta lenta: el contador sube cada segundo.",
+      "Compilar un paquete: se ve Compilando con los segundos.",
+    ],
+  },
+  {
     version: "1.0.0-beta.20",
     date: "2026-12-02",
     changes: [

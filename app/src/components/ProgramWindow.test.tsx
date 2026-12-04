@@ -470,6 +470,7 @@ test("Detener solo se habilita mientras compila y cancela la compilación", asyn
   fireEvent.click(screen.getByRole("button", { name: /^Compilar/ }));
   await waitFor(() => expect(stop).toBeEnabled());
   expect(screen.getByRole("button", { name: /^Compilar/ })).toBeDisabled();
+  expect(screen.getByRole("status")).toHaveTextContent("Compilando 0 s");
   fireEvent.click(stop);
   expect(compile.cancel).toHaveBeenCalledTimes(1);
   await act(async () => fail({ Db: { code: "ORA-01013", kind: "Other", message: "cancelado" } }));

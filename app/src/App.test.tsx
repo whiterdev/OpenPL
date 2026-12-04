@@ -94,6 +94,22 @@ test.each([
   expect(execute).not.toHaveBeenCalled();
 });
 
+test("Mayúsculas y Minúsculas cambian el texto de la ventana SQL", async () => {
+  windowEvents.close.mockResolvedValue(() => {});
+  vi.mocked(api.sqlOpen).mockResolvedValueOnce("w1");
+  render(<App />);
+  await connectAs();
+  fireEvent.keyDown(window, { key: "n", ctrlKey: true });
+  const editor = await screen.findByRole("textbox", { name: "SQL" });
+  const view = EditorView.findFromDOM(editor.closest<HTMLElement>(".cm-editor")!)!;
+  act(() => view.dispatch({ changes: { from: 0, insert: "select x from dual" }, selection: { anchor: 0, head: 18 } }));
+  act(() => { fireEvent.keyDown(window, { key: "U", ctrlKey: true, shiftKey: true }); });
+  expect(view.state.doc.toString()).toBe("SELECT X FROM DUAL");
+  act(() => view.dispatch({ selection: { anchor: 9 } }));
+  act(() => { fireEvent.keyDown(window, { key: "u", ctrlKey: true, altKey: true }); });
+  expect(view.state.doc.toString()).toBe("SELECT X from DUAL");
+});
+
 test("el historial de sentencias permite recuperar SQL de una pestaña cerrada", async () => {
   windowEvents.close.mockResolvedValue(() => {});
   vi.mocked(api.sqlOpen).mockResolvedValueOnce("w1").mockResolvedValueOnce("w2");
