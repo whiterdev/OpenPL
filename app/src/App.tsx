@@ -36,7 +36,7 @@ import { ObjectInspector, type Inspection } from "./components/ObjectInspector";
 import { ObjectDraftDialog } from "./components/ObjectDraftDialog";
 import { createDraft, dropDraft, privilegesQuery } from "./objectDraft";
 import { hasObjectDdl } from "./objectMenu";
-import type { ProgramActions } from "./components/ProgramWindow";
+import type { CompileSession, ProgramActions } from "./components/ProgramWindow";
 import { pendingDiscardMessage } from "./gridEdits";
 import { neighbor, reorder } from "./tabs";
 import { captureWorkspace, validateWorkspace } from "./workspace";
@@ -1175,12 +1175,24 @@ export default function App() {
     }
   }
 
-  /** Sesión hermana: el DDL confirma implícitamente y no debe cerrar la transacción del usuario. */
-  async function compileProgram(sessionId: string, sql: string) {
+  /**
+   * Sesión hermana para toda la compilación: el DDL confirma implícitamente y no debe cerrar la
+   * transacción del usuario, y leer la fuente por aquí no espera a la sesión principal
+   * (explorador, autocompletado), así Detener corta cualquier paso.
+   */
+  async function compileProgram<T>(
+    sessionId: string,
+    object: NonNullable<ProgramTab["object"]>,
+    work: (db: CompileSession) => Promise<T>,
+  ) {
     const id = await api.sqlOpen(sessionId);
     compileSession.current = id;
     try {
-      return await api.sqlExecute(id, sql, []);
+      return await work({
+        read: async () => (await api.programSource(id, object.object_type, object.owner, object.name))
+          .map((part) => ({ ...part, source: cleanProgramHeader(part.source) })),
+        run: (sql) => api.sqlExecute(id, sql, []),
+      });
     } finally {
       symbolSources.invalidate(sessionId);
       compileSession.current = null;
@@ -1674,10 +1686,11 @@ export default function App() {
                             ? {
                                 production:
                                   editorConnection.environment === "prod",
-                                run: (sql) =>
+                                session: (work) =>
                                   compileProgram(
                                     editorConnection.sessionId,
-                                    sql,
+                                    programObject,
+                                    work,
                                   ),
                                 cancel: cancelCompile,
                               }
