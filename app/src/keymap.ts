@@ -12,6 +12,7 @@ export type CommandId =
   | "commit"
   | "rollback"
   | "explainPlan"
+  | "toggleSqlResults"
   | "palette"
   | "newSql"
   | "newTest"
@@ -94,6 +95,7 @@ const list: Command[] = [
   { id: "commit", label: "Commit", keys: "F10" },
   { id: "rollback", label: "Rollback", keys: "Shift+F10" },
   { id: "explainPlan", label: "Plan de ejecución", keys: "F5" },
+  { id: "toggleSqlResults", label: "Plegar o mostrar resultados", keys: "Ctrl+Shift+B" },
   { id: "palette", label: "Buscar comando", keys: "Ctrl+K" },
   { id: "newSql", label: "Nueva ventana SQL", keys: "Ctrl+N" },
   { id: "newTest", label: "Nueva ventana de prueba", keys: "Ctrl+Alt+T" },
