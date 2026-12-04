@@ -15,6 +15,7 @@ import { gotoLine } from "@codemirror/search";
 import { findNextMatch, findPrevMatch, openFind, openReplace } from "./EditorSearch";
 import { startCompletion } from "@codemirror/autocomplete";
 import { lowerCase, upperCase } from "../editorCase";
+import { elapsedLabel, useElapsed } from "../useElapsed";
 import { copyLineDown, deleteLine, indentLess, indentMore, redo, toggleComment, undo } from "@codemirror/commands";
 import { api } from "../api";
 import { commands, formatKeys, type CommandId } from "../keymap";
@@ -950,6 +951,9 @@ export function SqlWindow({
   }
 
   const busy = running || fetching || applying;
+  // Contador como el de PL/SQL Developer: cuánto lleva lo que está en curso.
+  const activity = running ? "Ejecutando" : fetching ? "Trayendo filas" : applying ? "Aplicando cambios" : null;
+  const activitySeconds = useElapsed(activity !== null);
   useEffect(() => { onBusy?.(busy); }, [busy, onBusy]);
   const actions: ProgramActions = {
     hasPending: () => count > 0,
@@ -1095,9 +1099,9 @@ export function SqlWindow({
         <button className="ib" aria-label={`Guardar (${key("save")})`} title={`Guardar  ${key("save")}`} onClick={actions.save}>
           <FloppyDisk size={16} aria-hidden />
         </button>
-        {running && <span role="status" className="program-muted">Ejecutando…</span>}
+        {activity && <span role="status" className="program-muted">{activity} {elapsedLabel(activitySeconds)}</span>}
         {planning && <span role="status" className="program-muted">Generando plan…</span>}
-        {!running && notice && <span role="status" className="program-muted">{notice}</span>}
+        {!activity && notice && <span role="status" className="program-muted">{notice}</span>}
         {alert && <span role="alert" className="sql-alert">{alert}</span>}
       </div>
       <div className="sql-top" style={{ flexGrow: editorShare }}>

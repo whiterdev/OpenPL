@@ -529,8 +529,15 @@ test("Cancelar interrumpe la ejecución en curso", async () => {
   vi.spyOn(api, "sqlExecute").mockReturnValue(new Promise((_, no) => { reject = no; }));
   const cancel = vi.spyOn(api, "sqlCancel").mockResolvedValue(true);
   const { ref } = setup("select * from grande");
-  act(() => ref.current!.execute!());
-  expect(screen.getByText("Ejecutando…")).toBeInTheDocument();
+  vi.useFakeTimers();
+  try {
+    act(() => ref.current!.execute!());
+    expect(screen.getByRole("status")).toHaveTextContent("Ejecutando 0 s");
+    act(() => { vi.advanceTimersByTime(2000); });
+    expect(screen.getByRole("status")).toHaveTextContent("Ejecutando 2 s");
+  } finally {
+    vi.useRealTimers();
+  }
   fireEvent.click(screen.getByRole("button", { name: /^Detener/ }));
   expect(cancel).toHaveBeenCalledWith("w1");
   await act(async () => reject({ Db: { code: "ORA-01013", kind: "Other", message: "ORA-01013: user requested cancel" } }));

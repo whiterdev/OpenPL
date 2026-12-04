@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { elapsedLabel, useElapsed } from "../useElapsed";
 import { api } from "../api";
 import { scriptReplacement } from "../autoReplace";
 import { commands, formatKeys, matches } from "../keymap";
@@ -112,7 +113,7 @@ export function CommandConsole({ sessionId, tabPrefix, active, lines, running, a
 
   const [queue, setQueue] = useState<{ entered: string; selected?: CompletionObject }[]>([]);
   const [processing, setProcessing] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
+  const elapsed = useElapsed(running);
 
   function enqueue(entered: string, selected?: CompletionObject) {
     setQueue((items) => [...items, { entered, selected }]);
@@ -164,12 +165,6 @@ export function CommandConsole({ sessionId, tabPrefix, active, lines, running, a
       .finally(() => setProcessing(false));
   });
 
-  useEffect(() => {
-    if (!running) { setElapsed(0); return; }
-    const start = Date.now();
-    const tick = window.setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 1000);
-    return () => window.clearInterval(tick);
-  }, [running]);
 
   return (
     <section className="sql-window" aria-label="Ventana de comando">
@@ -201,7 +196,7 @@ export function CommandConsole({ sessionId, tabPrefix, active, lines, running, a
         </div>)}
         {alert && <div role="alert" className="sql-line sql-line-error">{alert}</div>}
         {notice && <div role="status" className="sql-line">{notice}</div>}
-        {running && <div role="status" className="sql-line">Ejecutando {elapsed} s · {key()} para detener</div>}
+        {running && <div role="status" className="sql-line">Ejecutando {elapsedLabel(elapsed)} · {key()} para detener</div>}
         <form className="sql-command-prompt" onSubmit={(event) => {
           event.preventDefault();
           if (answer.current) {

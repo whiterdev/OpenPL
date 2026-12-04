@@ -11,6 +11,7 @@ import { api, clipboard } from "../api";
 import { programSymbols } from "../programSymbols";
 import { toggleLineComments } from "../lineComments";
 import { lowerCase, upperCase } from "../editorCase";
+import { elapsedLabel, useElapsed } from "../useElapsed";
 import { commands, formatKeys, type CommandId } from "../keymap";
 import { describeError, type ObjectInfo, type ProgramPart } from "../types";
 import { editorReference } from "../editorReference";
@@ -122,6 +123,7 @@ export function ProgramWindow({
 }: Props) {
   const [baselines, setBaselines] = useState<Baseline[]>(() => parts.map(baselineOf));
   const [compiling, setCompiling] = useState(false);
+  const compileSeconds = useElapsed(compiling);
   const compilation = useRef<{ stopped: boolean } | null>(null);
   const [selected, setSelected] = useState(0);
   const [split, setSplit] = useState(false);
@@ -462,7 +464,7 @@ export function ProgramWindow({
     const request = { stopped: false };
     compilation.current = request;
     setCompiling(true);
-    setMessage("Compilando");
+    setMessage("");
     const latestPart = async () => (await readCurrentProgram!()).find((entry) => entry.kind === kind) ?? null;
     try {
       if (readCurrentProgram) {
@@ -624,7 +626,9 @@ export function ProgramWindow({
           </button>
         )}
         {readOnly && <span className="program-muted">Solo lectura</span>}
-        {message && <span role="status" className="program-muted">{message}</span>}
+        {compiling
+          ? <span role="status" className="program-muted">Compilando {elapsedLabel(compileSeconds)}</span>
+          : message && <span role="status" className="program-muted">{message}</span>}
       </div>
       <div className="program-main" hidden={!!comparison}>
         <aside className="program-outline" aria-label="Estructura" style={{ width: outlineWidth }}>
