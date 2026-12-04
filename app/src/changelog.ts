@@ -12,6 +12,18 @@ export interface Release {
 
 export const changelog: Release[] = [
   {
+    version: "1.0.0-beta.23",
+    date: "2026-12-04",
+    changes: [
+      "Cada ejecución de la ventana SQL empieza con Salida vacía. La consola conserva su historial.",
+      "El panel inferior se puede plegar y vuelve a abrir al ejecutar.",
+    ],
+    tests: [
+      "Ejecutar dos scripts con salida y comprobar que Salida muestra solo la segunda ejecución.",
+      "Plegar resultados y ejecutar otra vez para que el panel vuelva a abrir.",
+    ],
+  },
+  {
     version: "1.0.0-beta.22",
     date: "2026-12-04",
     changes: [

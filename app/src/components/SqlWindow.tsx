@@ -227,6 +227,7 @@ export function SqlWindow({
       setActiveResult(entry.result);
     }
     setTab(entry.tab);
+    setResultsCollapsed(false);
     return true;
   }
   const [summary, setSummary] = useState<string | null>(null);
@@ -262,6 +263,14 @@ export function SqlWindow({
   const [fetchError, setFetchError] = useState<{ cursor: number; message: string } | null>(null);
   const [notice, setNotice] = useState("");
   const [editorShare, setEditorShare] = useState(EDITOR_SHARE.initial);
+  const [resultsCollapsed, setResultsCollapsed] = useState(
+    () => localStorage.getItem("openpl.sqlResultsCollapsed") === "true",
+  );
+  function toggleResults() {
+    const collapsed = !resultsCollapsed;
+    setResultsCollapsed(collapsed);
+    localStorage.setItem("openpl.sqlResultsCollapsed", String(collapsed));
+  }
   const lineId = useRef(0);
   const fetchingRef = useRef(false);
   const gridScroll = useRef<HTMLDivElement>(null);
@@ -337,6 +346,7 @@ export function SqlWindow({
       setPlan(await api.sqlExplain(sessionId, sql));
       setPlanSelection(null);
       setTab("plan");
+      setResultsCollapsed(false);
     } catch (error) {
       setAlert(describeError(error).message);
     } finally {
@@ -424,6 +434,7 @@ export function SqlWindow({
     let startedSql = false;
     let lastQuery = false;
     let produced = 0;
+    let outputPrepared = false;
     let productionApproved = environment !== "prod";
     const promptedBinds = new Map<string, string>();
     const ask: SqlplusCtx["ask"] = io?.ask ?? (async (name) => {
@@ -443,6 +454,11 @@ export function SqlWindow({
 
     async function executeStatements(statements: ScriptStatement[], script?: SqlplusCtx["script"]): Promise<boolean> {
       if (!await confirmWrites(statements)) return false;
+      if (!command && !outputPrepared) {
+        outputPrepared = true;
+        clearOutput();
+        setResultsCollapsed(false);
+      }
       let nestedSucceeded = true;
       const context: SqlplusCtx = {
         print: (line, kind) => appendLine(kind ?? "info", line),
@@ -958,6 +974,7 @@ export function SqlWindow({
   const actions: ProgramActions = {
     hasPending: () => count > 0,
     explainPlan: command ? undefined : () => void explain(),
+    toggleSqlResults: command ? undefined : toggleResults,
     // Sin selección, F8 ejecuta todas las sentencias; Ctrl+Enter, solo la del cursor.
     execute: command ? undefined : () => void run(targets(true).list),
     executeStatement: command ? undefined : () => void run(targets().list),
@@ -1138,7 +1155,7 @@ export function SqlWindow({
           </aside>
         )}
       </div>
-      <div role="separator" aria-orientation="horizontal" aria-label="Alto del editor" tabIndex={0}
+      <div hidden={resultsCollapsed} role="separator" aria-orientation="horizontal" aria-label="Alto del editor" tabIndex={0}
         className="sql-resizer" aria-valuemin={EDITOR_SHARE.min} aria-valuemax={EDITOR_SHARE.max}
         aria-valuenow={editorShare} aria-valuetext={`${editorShare}%`}
         onKeyDown={(event) => {
@@ -1166,7 +1183,7 @@ export function SqlWindow({
           window.addEventListener("pointerup", stop);
           window.addEventListener("pointercancel", stop);
         }} />
-      <div className="sql-results" style={{ flexGrow: 100 - editorShare }}>
+      <div className="sql-results" data-collapsed={resultsCollapsed} style={{ flexGrow: resultsCollapsed ? 0 : 100 - editorShare }}>
         <div className="sql-tabs">
           <div role="tablist" aria-label="Resultado" onKeyDown={(event) => {
             const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
@@ -1231,9 +1248,13 @@ export function SqlWindow({
               <Trash size={15} aria-hidden />
             </button>
           )}
+          <button className="btn sql-toggle-results" aria-expanded={!resultsCollapsed}
+            title={key("toggleSqlResults")} onClick={toggleResults}>
+            {resultsCollapsed ? "Mostrar resultados" : "Plegar resultados"}
+          </button>
         </div>
         {hasTestVariables && (
-          <div role="tabpanel" id={`${tabPrefix}-panel-variables`} aria-label="Variables" hidden={tab !== "variables"} className="sql-panel">
+          <div role="tabpanel" id={`${tabPrefix}-panel-variables`} aria-label="Variables" hidden={resultsCollapsed || tab !== "variables"} className="sql-panel">
             {draft?.optional.map(({ index, label }) => (
               <label key={index} className="sql-test-optional">
                 <input type="checkbox" checked={!omitted.includes(index)}
@@ -1264,7 +1285,7 @@ export function SqlWindow({
             })}
           </div>
         )}
-        <div role="tabpanel" id={`${tabPrefix}-panel-results`} aria-label="Resultados" hidden={tab !== "results"} className="sql-panel">
+        <div role="tabpanel" id={`${tabPrefix}-panel-results`} aria-label="Resultados" hidden={resultsCollapsed || tab !== "results"} className="sql-panel">
           {running && !grid ? null
             : !grid ? <p className="sql-empty">Sin resultados. Ejecuta con F8.</p>
               : (
@@ -1306,11 +1327,11 @@ export function SqlWindow({
                 </>
               )}
         </div>
-        <div role="tabpanel" id={`${tabPrefix}-panel-output`} aria-label="Salida" hidden={tab !== "output"} className="sql-panel sql-output">
+        <div role="tabpanel" id={`${tabPrefix}-panel-output`} aria-label="Salida" hidden={resultsCollapsed || tab !== "output"} className="sql-panel sql-output">
           {output.length === 0 ? <p className="sql-empty">Sin salida. DBMS_OUTPUT y los mensajes aparecen aquí.</p>
             : output.map((line) => <div key={line.id} className={`sql-line sql-line-${line.kind}`}>{line.text}</div>)}
         </div>
-        <div role="tabpanel" id={`${tabPrefix}-panel-history`} aria-label="Historial" hidden={tab !== "history"} className="sql-panel sql-history">
+        <div role="tabpanel" id={`${tabPrefix}-panel-history`} aria-label="Historial" hidden={resultsCollapsed || tab !== "history"} className="sql-panel sql-history">
           {history.length === 0 ? <p className="sql-empty">Sin sentencias ejecutadas.</p>
             : history.map((entry) => (
               <button key={entry.id} type="button" title="Poner en el editor" className={entry.ok ? "" : "sql-history-error"}
@@ -1328,7 +1349,7 @@ export function SqlWindow({
         </div>
         {footer && <div className="sql-footer">{footer}</div>}
         {plan && (
-          <div role="tabpanel" id={`${tabPrefix}-panel-plan`} aria-label="Plan" hidden={tab !== "plan"} className="sql-panel">
+          <div role="tabpanel" id={`${tabPrefix}-panel-plan`} aria-label="Plan" hidden={resultsCollapsed || tab !== "plan"} className="sql-panel">
             <ResultGrid queryKey={0} columns={plan.columns} rows={plan.page.rows} status={[]}
               isModified={() => false} editable={null} selected={planSelection} onSelect={setPlanSelection}
               onEdit={() => {}} fetching={false} fetchError={null} />

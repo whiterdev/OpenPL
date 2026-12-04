@@ -101,6 +101,7 @@ const sqlTabActions = [
   "goToImplementation",
   "executeScript",
   "explainPlan",
+  "toggleSqlResults",
   "fetchAllRows",
   "exportData",
   "cancel",

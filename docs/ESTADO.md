@@ -4,6 +4,8 @@
 
 ## Resumen
 
+- WAL-144 (GitHub #32, Beta 23): Salida se limpia al empezar una ejecución de la ventana SQL. La consola conserva su historial. El panel inferior se puede plegar y vuelve a abrir al ejecutar. [Comportamiento](behavior/sql.md).
+
 - WAL-139 (GitHub #26): **Ayuda › Novedades** muestra qué cambió en cada versión y cómo probarlo. Se abre sola una vez después de actualizar, y el diálogo de actualización y el release de GitHub muestran el mismo texto, tomado de `app/src/changelog.ts`.
 
 - WAL-137: el editor resalta `%ROWTYPE`, `%NOTFOUND`, `PRAGMA AUTONOMOUS_TRANSACTION`, `FORALL`, `BULK COLLECT`, `OTHERS`, tipos como `SYS_REFCURSOR` y funciones de Oracle, como PL/SQL Developer.

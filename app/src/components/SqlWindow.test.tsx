@@ -441,6 +441,24 @@ test("un error marca la posición, va a Salida y detiene el script", async () =>
   await waitFor(() => expect(view.dom.querySelector(".cm-lintRange-error")).not.toBeNull());
 });
 
+test("cada ejecución SQL limpia Salida y vuelve a abrir el panel plegado", async () => {
+  vi.spyOn(api, "sqlExecute")
+    .mockResolvedValueOnce({ result: { kind: "Done", message: "Primera ejecución" }, elapsed_ms: 1, output: [], transaction: false })
+    .mockResolvedValueOnce({ result: { kind: "Done", message: "Segunda ejecución" }, elapsed_ms: 1, output: [], transaction: false });
+  const { ref } = setup("begin null; end;");
+  await act(async () => ref.current!.executeScript!());
+  expect(screen.getByText("Primera ejecución")).toBeVisible();
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "Plegar resultados" }));
+    expect(screen.queryByRole("tabpanel", { name: "Salida" })).not.toBeInTheDocument();
+    await act(async () => ref.current!.executeScript!());
+    expect(screen.getByText("Segunda ejecución")).toBeVisible();
+    expect(screen.queryByText("Primera ejecución")).not.toBeInTheDocument();
+  } finally {
+    localStorage.removeItem("openpl.sqlResultsCollapsed");
+  }
+});
+
 test("conserva DBMS_OUTPUT y la transacción de un bloque fallido", async () => {
   const exec = vi.spyOn(api, "sqlExecute").mockResolvedValueOnce({
     result: { kind: "Failed", error: { code: "ORA-20000", kind: "Other", message: "Error de prueba" } },

@@ -21,7 +21,8 @@ Observación previa por uso normal: [observaciones-referencia.md](observaciones-
 - El editor ocupa inicialmente el 70 % del espacio que comparte con Resultados. El divisor se puede arrastrar o mover con las flechas cuando tiene foco. Las pestañas abiertas con **Probar** usan la misma distribución.
 - F5 muestra un plan estimado de la sentencia SQL bajo el cursor en la pestaña **Plan**. Oracle lo genera en una sesión independiente. La sentencia analizada queda sin ejecutar.
 - Si falla la carga de filas restantes, la grilla conserva las filas ya recibidas y muestra el error. F8 vuelve a ejecutar la consulta.
-- **Salida:** líneas de `DBMS_OUTPUT` de cada ejecución, más los mensajes (filas afectadas, comandos no admitidos, errores con código). Si un bloque falla, primero aparece lo que alcanzó a escribir y después el error. Se conservan las últimas 10.000 líneas, con un aviso de cuántas se omitieron.
+- **Salida:** cada ejecución de la ventana SQL empieza con la salida vacía. Incluye `DBMS_OUTPUT`, filas afectadas, comandos no admitidos y errores. Si un bloque falla, primero aparece lo que alcanzó a escribir y después el error. Se conservan hasta 10.000 líneas por ejecución. La consola conserva su historial.
+- **Panel inferior:** Plegar resultados (Ctrl+Shift+B) deja visible la barra de pestañas. La preferencia se conserva para nuevas ventanas. Ejecutar o elegir una pestaña vuelve a abrir el panel.
 - **Historial:** sentencias ejecutadas en la ventana, la más reciente arriba. Clic la vuelve a poner en el editor.
 - **Errores:** código y mensaje de Oracle en Salida, con "Línea X, columna Y" cuando Oracle da la posición. El cursor salta a esa posición; si no hay posición, no se mueve.
 - **Cancelar** (Shift Esc) interrumpe la sentencia en curso.
