@@ -1225,6 +1225,11 @@ test("F8 compila el programa en una sesión hermana y Detener la cancela", async
   expect(order(api.sqlOpen)).toBeLessThan(order(api.sqlExecute));
   expect(order(api.sqlExecute)).toBeLessThan(order(api.sqlClose));
   expect(api.sqlExecute).not.toHaveBeenCalledWith("s1", expect.anything(), expect.anything());
+  // Leer antes y después de compilar va por la sesión de la compilación, no por la principal.
+  const reads = vi.mocked(api.programSource).mock.calls.filter((_, i) =>
+    vi.mocked(api.programSource).mock.invocationCallOrder[i] > order(api.sqlOpen));
+  expect(reads.length).toBeGreaterThanOrEqual(2);
+  expect(reads.every(([session]) => session === "c1")).toBe(true);
 });
 
 test("Ver > Personalizar interfaz y Ctrl , abren el diálogo de temas", async () => {

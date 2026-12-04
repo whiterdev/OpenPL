@@ -13,7 +13,7 @@ import { toggleLineComments } from "../lineComments";
 import { lowerCase, upperCase } from "../editorCase";
 import { elapsedLabel, useElapsed } from "../useElapsed";
 import { commands, formatKeys, type CommandId } from "../keymap";
-import { describeError, type ObjectInfo, type ProgramPart } from "../types";
+import { describeError, type ExecOutcome, type ObjectInfo, type ProgramPart } from "../types";
 import { editorReference } from "../editorReference";
 import {
   NAVIGATION_TITLES, navigationMenuItems, navigationTargets, resolveAt,
@@ -32,8 +32,15 @@ import { editorPart, showSymbolCard, type ContextFor } from "../symbolHover";
 
 export type ProgramActions = Partial<Record<CommandId, () => void>> & { hasPending?: () => boolean };
 
+/** Sesión aparte de una compilación: lee la fuente y ejecuta el DDL sin esperar a la sesión principal. */
+export interface CompileSession {
+  read: () => Promise<ProgramPart[]>;
+  run: (sql: string) => Promise<ExecOutcome>;
+}
+
 export interface ProgramCompiler {
-  run: (sql: string) => Promise<unknown>;
+  /** Abre la sesión, corre `work` y la cierra. Detener (`cancel`) corta lo que esté haciendo. */
+  session: <T>(work: (db: CompileSession) => Promise<T>) => Promise<T>;
   cancel: () => void;
   production: boolean;
 }
@@ -465,48 +472,30 @@ export function ProgramWindow({
     compilation.current = request;
     setCompiling(true);
     setMessage("");
-    const latestPart = async () => (await readCurrentProgram!()).find((entry) => entry.kind === kind) ?? null;
     try {
-      if (readCurrentProgram) {
+      await compile.session(async (db) => {
+        const latestPart = async () => (await db.read()).find((entry) => entry.kind === kind) ?? null;
         const remote = await latestPart();
         if ((remote?.last_ddl_time ?? null) !== baselines[index].last_ddl_time
           && !window.confirm(`${compilationTarget.name} cambió en Oracle. ¿Compilar igual?`)) {
           setMessage("");
           return;
         }
-      }
-      if (request.stopped) {
-        setMessage("Compilación detenida");
-        return;
-      }
-      try {
-        await compile.run(statement);
-      } catch (error) {
-        // ORA-24344: Oracle guardó el objeto con errores; los detalles llegan con la fuente releída.
-        if (describeError(error).code !== "ORA-24344") throw error;
-      }
-      saved.current[index] = doc ?? toDoc(text);
-      reportDirty();
-      flush();
-      const current = readCurrentProgram ? await latestPart() : null;
-      const diagnostics = current?.diagnostics ?? [];
-      const view = views.current[index];
-      const markers = view ? diagnostics.filter((item) => item.line > 0).map((item) => {
-        const from = positionAt(view, item.line, item.column);
-        return { from, to: from + 1, message: item.text };
-      }) : [];
-      setBaselines((all) => all.map((entry, i) => i === index ? {
-        text,
-        source: current?.source ?? entry.source,
-        last_ddl_time: current?.last_ddl_time ?? null,
-        diagnostics,
-        markers,
-      } : entry));
-      const errors = diagnostics.filter((item) => !item.warning).length;
-      setMessage(errors ? `Compilado con ${errors} ${errors === 1 ? "error" : "errores"}` : "Compilado");
-      // Como PL/SQL Developer: el cursor va al primer error.
-      const first = diagnostics.find((item) => !item.warning && item.line > 0);
-      if (first) navigate(index, first.line, first.column);
+        if (request.stopped) {
+          setMessage("Compilación detenida");
+          return;
+        }
+        const outcome = await db.run(statement);
+        // Oracle devuelve sus errores como resultado, no como excepción. ORA-24344: guardó el
+        // objeto con errores; los detalles llegan con la fuente releída. Lo demás no compiló.
+        if (outcome.result.kind === "Failed" && outcome.result.error.code !== "ORA-24344") {
+          throw { Db: outcome.result.error };
+        }
+        saved.current[index] = doc ?? toDoc(text);
+        reportDirty();
+        flush();
+        afterCompile(index, text, await latestPart());
+      });
     } catch (error) {
       const detail = describeError(error);
       setMessage(request.stopped ? "Compilación detenida" : detail.code ? `${detail.code} ${detail.message}` : detail.message);
@@ -514,6 +503,28 @@ export function ProgramWindow({
       compilation.current = null;
       setCompiling(false);
     }
+  }
+
+  /** Diagnósticos, marcas y mensaje tras compilar; el cursor va al primer error. */
+  function afterCompile(index: number, text: string, current: ProgramPart | null) {
+    const diagnostics = current?.diagnostics ?? [];
+    const view = views.current[index];
+    const markers = view ? diagnostics.filter((item) => item.line > 0).map((item) => {
+      const from = positionAt(view, item.line, item.column);
+      return { from, to: from + 1, message: item.text };
+    }) : [];
+    setBaselines((all) => all.map((entry, i) => i === index ? {
+      text,
+      source: current?.source ?? entry.source,
+      last_ddl_time: current?.last_ddl_time ?? null,
+      diagnostics,
+      markers,
+    } : entry));
+    const errors = diagnostics.filter((item) => !item.warning).length;
+    setMessage(errors ? `Compilado con ${errors} ${errors === 1 ? "error" : "errores"}` : "Compilado");
+    // Como PL/SQL Developer: el cursor va al primer error.
+    const first = diagnostics.find((item) => !item.warning && item.line > 0);
+    if (first) navigate(index, first.line, first.column);
   }
 
   function stopCompilation() {

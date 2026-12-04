@@ -5,10 +5,10 @@ import { foldedRanges } from "@codemirror/language";
 import { undo } from "@codemirror/commands";
 import { createRef, useState } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { ProgramWindow, type ProgramActions } from "./ProgramWindow";
+import { ProgramWindow, type CompileSession, type ProgramActions, type ProgramCompiler } from "./ProgramWindow";
 import { api } from "../api";
 import { handleShortcut } from "../keymap";
-import type { ProgramPart } from "../types";
+import type { ExecOutcome, ProgramPart } from "../types";
 import "./ProgramWindow.css";
 
 const parts = [
@@ -328,18 +328,32 @@ const compiled = {
 const hrTarget = { owner: "HR", name: "PKG_A" };
 const compiledStatement = 'CREATE OR REPLACE PACKAGE "HR"."PKG_A" AS\n  PROCEDURE hello;\nEND;';
 
-function compiler(run = vi.fn().mockResolvedValue(undefined)) {
-  return { run, cancel: vi.fn(), production: false };
+const compiledOk: ExecOutcome = { result: { kind: "Done", message: "Paquete creado" }, elapsed_ms: 1, output: [], transaction: false };
+const compileFailed = (code: string, message: string): ExecOutcome => ({
+  result: { kind: "Failed", error: { code, kind: "Other", message, offset: null } }, elapsed_ms: 1, output: [], transaction: false,
+});
+
+/** Toda la compilación (leer, ejecutar, releer) va por la sesión aparte que abre `session`. */
+function compiler(
+  run: (sql: string) => Promise<ExecOutcome> = vi.fn().mockResolvedValue(compiledOk),
+  read: () => Promise<ProgramPart[]> = vi.fn().mockResolvedValue([compiled]),
+) {
+  return {
+    run, read, cancel: vi.fn(), production: false,
+    session: vi.fn((work: (db: CompileSession) => Promise<unknown>) => work({ run, read })) as unknown as ProgramCompiler["session"],
+  };
 }
 
 test("Compilar (F8) compila la pestaña activa sin recrear el editor", async () => {
   const ref = createRef<ProgramActions>();
-  const compile = compiler();
   const reader = vi.fn()
     .mockResolvedValueOnce([compiled])
     .mockResolvedValueOnce([{ ...compiled, last_ddl_time: "2026-01-01T12:05:00" }]);
+  const compile = compiler(undefined, reader);
+  // La sesión principal puede estar ocupada (explorador, autocompletado): compilar no la usa.
+  const mainSession = vi.fn().mockResolvedValue([compiled]);
   render(<ProgramWindow ref={ref} parts={[compiled]} readOnly={false} onDirty={vi.fn()}
-    readCurrentProgram={reader} compilationTarget={hrTarget} compile={compile} />);
+    readCurrentProgram={mainSession} compilationTarget={hrTarget} compile={compile} />);
   const editor = screen.getByRole("textbox", { name: "Spec" });
   const button = screen.getByRole("button", { name: /^Compilar/ });
   expect(button.querySelector(".kbd")).toHaveTextContent("F8");
@@ -349,13 +363,15 @@ test("Compilar (F8) compila la pestaña activa sin recrear el editor", async () 
   expect(await screen.findByText("Compilado")).toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "Spec" })).toBe(editor);
   expect(reader).toHaveBeenCalledTimes(2);
+  expect(mainSession).not.toHaveBeenCalled();
+  expect(compile.session).toHaveBeenCalledTimes(1);
 });
 
 test("compilar guarda la parte activa y conserva cambios pendientes en la otra", async () => {
   const ref = createRef<ProgramActions>();
   const onDirty = vi.fn();
   const program = parts.map((part) => ({ ...part, source: "CREATE OR REPLACE " + part.source }));
-  const compile = compiler();
+  const compile = compiler(undefined, vi.fn().mockResolvedValue(program));
   render(<ProgramWindow ref={ref} parts={program} readOnly={false} onDirty={onDirty}
     readCurrentProgram={vi.fn().mockResolvedValue(program)} compilationTarget={hrTarget} compile={compile} />);
   function edit(label: string) {
@@ -375,9 +391,6 @@ test("compilar guarda la parte activa y conserva cambios pendientes en la otra",
 
 test("un error de compilación llena Problemas y marca el editor", async () => {
   const ref = createRef<ProgramActions>();
-  const compile = compiler(vi.fn().mockRejectedValue({
-    Db: { code: "ORA-24344", kind: "Other", message: "compilado con errores" },
-  }));
   const reader = vi.fn()
     .mockResolvedValueOnce([compiled])
     .mockResolvedValueOnce([{
@@ -385,6 +398,8 @@ test("un error de compilación llena Problemas y marca el editor", async () => {
       last_ddl_time: "2026-01-01T12:05:00",
       diagnostics: [{ line: 2, column: 3, text: "PLS-00103: símbolo inesperado", warning: false }],
     }]);
+  // Así llega de Oracle: ORA-24344 como resultado Failed, no como excepción.
+  const compile = compiler(vi.fn().mockResolvedValue(compileFailed("ORA-24344", "compilado con errores")), reader);
   render(<ProgramWindow ref={ref} parts={[compiled]} readOnly={false} onDirty={vi.fn()}
     readCurrentProgram={reader} compilationTarget={hrTarget} compile={compile} />);
   const editor = screen.getByRole("textbox", { name: "Spec" });
@@ -420,6 +435,7 @@ test("en producción pide confirmación antes de compilar", async () => {
     await act(async () => ref.current?.execute?.());
     expect(confirm).toHaveBeenCalledWith("¿Compilar PKG_A en producción?");
     expect(compile.run).not.toHaveBeenCalled();
+    expect(compile.session).not.toHaveBeenCalled();
   } finally {
     confirm.mockRestore();
   }
@@ -427,7 +443,6 @@ test("en producción pide confirmación antes de compilar", async () => {
 
 test("si Oracle cambió el objeto pide confirmación y después usa la marca nueva", async () => {
   const ref = createRef<ProgramActions>();
-  const compile = compiler();
   const remote = { ...compiled, last_ddl_time: "2026-01-01T12:01:00" };
   const after = { ...compiled, last_ddl_time: "2026-01-01T12:02:00" };
   const reader = vi.fn()
@@ -436,6 +451,7 @@ test("si Oracle cambió el objeto pide confirmación y después usa la marca nue
     .mockResolvedValueOnce([after])
     .mockResolvedValueOnce([after])
     .mockResolvedValueOnce([after]);
+  const compile = compiler(undefined, reader);
   const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
   try {
     render(<ProgramWindow ref={ref} parts={[compiled]} readOnly={false} onDirty={vi.fn()}
@@ -459,8 +475,8 @@ test("si Oracle cambió el objeto pide confirmación y después usa la marca nue
 
 test("Detener solo se habilita mientras compila y cancela la compilación", async () => {
   const ref = createRef<ProgramActions>();
-  let fail: (reason: unknown) => void = () => {};
-  const compile = compiler(vi.fn(() => new Promise((_, reject) => { fail = reject; })));
+  let finish: (outcome: ExecOutcome) => void = () => {};
+  const compile = compiler(vi.fn(() => new Promise<ExecOutcome>((resolve) => { finish = resolve; })));
   render(<ProgramWindow ref={ref} parts={[compiled]} readOnly={false} onDirty={vi.fn()}
     readCurrentProgram={vi.fn().mockResolvedValue([compiled])} compilationTarget={hrTarget} compile={compile} />);
   const stop = screen.getByRole("button", { name: /^Detener/ });
@@ -473,9 +489,23 @@ test("Detener solo se habilita mientras compila y cancela la compilación", asyn
   expect(screen.getByRole("status")).toHaveTextContent("Compilando 0 s");
   fireEvent.click(stop);
   expect(compile.cancel).toHaveBeenCalledTimes(1);
-  await act(async () => fail({ Db: { code: "ORA-01013", kind: "Other", message: "cancelado" } }));
+  // Oracle devuelve la cancelación como resultado Failed: antes se mostraba "Compilado".
+  await act(async () => finish(compileFailed("ORA-01013", "ORA-01013: user requested cancel")));
   expect(await screen.findByText("Compilación detenida")).toBeInTheDocument();
   expect(stop).toBeDisabled();
+});
+
+test("un error de Oracle al compilar se muestra y no dice Compilado", async () => {
+  const ref = createRef<ProgramActions>();
+  const read = vi.fn().mockResolvedValue([compiled]);
+  const compile = compiler(vi.fn().mockResolvedValue(compileFailed("ORA-04021", "ORA-04021: timeout occurred while waiting to lock object")), read);
+  render(<ProgramWindow ref={ref} parts={[compiled]} readOnly={false} onDirty={vi.fn()}
+    readCurrentProgram={vi.fn()} compilationTarget={hrTarget} compile={compile} />);
+  await act(async () => ref.current?.execute?.());
+  expect(screen.getByRole("status")).toHaveTextContent("ORA-04021 ORA-04021: timeout occurred while waiting to lock object");
+  expect(screen.queryByText("Compilado")).not.toBeInTheDocument();
+  // Sin compilar no se relee la fuente.
+  expect(read).toHaveBeenCalledTimes(1);
 });
 
 test("Solo lectura permite alternar la edicion sin recrear el editor ni perder cambios", () => {
