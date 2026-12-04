@@ -12,6 +12,20 @@ export interface Release {
 
 export const changelog: Release[] = [
   {
+    version: "1.0.0-beta.22",
+    date: "2026-12-04",
+    changes: [
+      "Compilar ya no se queda colgado esperando al explorador o al autocompletado, y Detener corta la compilación en cualquier paso.",
+      "Si Oracle rechaza la compilación (bloqueo, permisos, cancelación), la barra muestra el error en lugar de Compilado.",
+      "En la ventana SQL con muchas filas cargadas, Ctrl A, Shift con flechas y mover el cursor ya no se traban.",
+    ],
+    tests: [
+      "Abrir un procedure, cambiar algo y compilar: termina y muestra Compilado o los errores.",
+      "Compilar y apretar Detener: se ve Compilación detenida.",
+      "En una ventana SQL, Traer todas de una tabla grande y después seleccionar texto con Shift y flechas.",
+    ],
+  },
+  {
     version: "1.0.0-beta.21",
     date: "2026-12-04",
     changes: [
