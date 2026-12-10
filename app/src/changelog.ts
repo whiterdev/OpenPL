@@ -12,6 +12,18 @@ export interface Release {
 
 export const changelog: Release[] = [
   {
+    version: "1.0.0-beta.24",
+    date: "2026-12-10",
+    changes: [
+      "El editor de tablas reúne Datos, General, Columnas, Claves, Restricciones, Índices, Privilegios y Triggers.",
+      "Ver SQL permite revisar y copiar los cambios de estructura. La ventana SQL ofrece una vista de formulario para editar una fila a la vez.",
+    ],
+    tests: [
+      "En el explorador, hacer clic derecho en una tabla y elegir Editar. Cambiar un comentario y comprobar el borrador en Ver SQL.",
+      "En Datos, elegir Editar filas y abrir Formulario. Recorrer las filas con Anterior y Siguiente.",
+    ],
+  },
+  {
     version: "1.0.0-beta.23",
     date: "2026-12-04",
     changes: [

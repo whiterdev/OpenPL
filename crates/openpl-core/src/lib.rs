@@ -10,6 +10,7 @@ pub mod routine;
 pub mod secrets;
 pub mod session;
 pub mod sql;
+pub mod table_editor;
 mod value_fmt;
 pub mod workspace;
 

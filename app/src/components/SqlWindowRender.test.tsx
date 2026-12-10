@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { EditorView } from "@codemirror/view";
 import { createRef } from "react";
 import { afterEach, expect, test, vi } from "vitest";
@@ -23,6 +23,25 @@ const { SqlWindow } = await import("./SqlWindow");
 afterEach(() => {
   vi.restoreAllMocks();
   gridProps.length = 0;
+});
+
+test("el formulario recorre las filas del mismo resultado", async () => {
+  vi.spyOn(api, "sqlExecute").mockResolvedValue({
+    result: {
+      kind: "Query", cursor: 1,
+      columns: [{ name: "ID", type_name: "NUMBER", numeric: true, lob: false }],
+      page: { rows: [["1"], ["2"]], more: false },
+    },
+    elapsed_ms: 1, output: [], transaction: false,
+  });
+  const ref = createRef<ProgramActions>();
+  render(<SqlWindow ref={ref} sessionId="w1" initialSql="select id from t" onTransaction={vi.fn()} onDirty={vi.fn()} />);
+  await act(async () => ref.current!.execute!());
+  fireEvent.click(screen.getByRole("button", { name: /Formulario/ }));
+  expect(screen.getByLabelText("ID")).toHaveValue("1");
+  fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+  expect(screen.getByLabelText("ID")).toHaveValue("2");
+  expect(screen.getByRole("button", { name: "Siguiente" })).toBeDisabled();
 });
 
 test("mover el cursor o seleccionar en el editor no recalcula la grilla de resultados", async () => {

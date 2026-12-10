@@ -3,6 +3,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import * as tauriClipboard from "@tauri-apps/plugin-clipboard-manager";
 import type { EditorReference } from "./editorReference";
 import type { RoutineOverload, TestOutputBind } from "./routineTest";
+import type { TableSection } from "./tableEditor";
 import type {
   ClientInfo,
   CompletionObject,
@@ -11,6 +12,7 @@ import type {
   ExecOutcome,
   ExplainPlan,
   QueryPage,
+  SqlColumn,
   EditTarget,
   RowChange,
   ApplyResult,
@@ -27,6 +29,8 @@ import type {
 } from "./types";
 
 export const api = {
+  tableMetadata: (sessionId: string, owner: string, name: string, section: TableSection) =>
+    invoke<{ columns: SqlColumn[]; rows: QueryPage["rows"] }>("table_metadata", { sessionId, owner, name, section }),
   routineOverloads: (sessionId: string, owner: string, packageName: string | null, name: string) =>
     invoke<RoutineOverload[]>("routine_overloads", { sessionId, owner, package: packageName, name }),
   clientInfo: () => invoke<ClientInfo>("client_info"),

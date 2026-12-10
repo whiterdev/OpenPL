@@ -4,6 +4,8 @@
 
 ## Resumen
 
+- WAL-145 (GitHub #35, rama `feat/editor-tablas`): editor de tablas con pestañas de metadatos, borradores de estructura y vista de formulario en la ventana SQL. Pendiente de validación interactiva contra Oracle. [Comportamiento](behavior/editor-tablas.md) · [Plan](superpowers/plans/2026-12-10-openpl-35-editor-tablas.md) · [Auditoría](../anti-slop/audit-editor-tablas-2026-12-10.md).
+
 - WAL-144 (GitHub #32, Beta 23): Salida se limpia al empezar una ejecución de la ventana SQL. La consola conserva su historial. El panel inferior se puede plegar y vuelve a abrir al ejecutar. [Comportamiento](behavior/sql.md).
 
 - WAL-139 (GitHub #26): **Ayuda › Novedades** muestra qué cambió en cada versión y cómo probarlo. Se abre sola una vez después de actualizar, y el diálogo de actualización y el release de GitHub muestran el mismo texto, tomado de `app/src/changelog.ts`.

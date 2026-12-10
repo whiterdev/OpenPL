@@ -104,3 +104,9 @@ body.resizing-columns { cursor: col-resize; user-select: none; }
 .sql-conflicts { padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--s1); }
 .sql-conflicts p { margin: 0 0 6px; color: var(--text); }
 .sql-conflicts div { display: flex; gap: 8px; }
+
+.sql-row-form { flex: 1; min-height: 0; overflow: auto; padding: 12px; display: grid; gap: 8px; align-content: start; }
+.sql-row-form-nav { display: flex; gap: 8px; align-items: center; }
+.sql-row-form label { display: grid; grid-template-columns: minmax(8ch, 24ch) minmax(0, 1fr); gap: 8px; align-items: center; overflow-wrap: anywhere; }
+.sql-row-form input { min-width: 0; padding: 4px 6px; color: var(--text); background: var(--s0); border: 1px solid var(--field-line); }
+.sql-row-form input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

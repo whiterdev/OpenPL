@@ -339,6 +339,20 @@ pub async fn describe_columns(
 }
 
 #[tauri::command]
+pub async fn table_metadata(
+    st: St<'_>,
+    session_id: SessionId,
+    owner: String,
+    name: String,
+    section: openpl_core::table_editor::Section,
+) -> Result<openpl_core::table_editor::Metadata, CoreError> {
+    st.sessions
+        .get(session_id)?
+        .run(move |c| openpl_core::table_editor::load(c, &owner, &name, section))
+        .await
+}
+
+#[tauri::command]
 pub async fn complete_objects(
     st: St<'_>,
     session_id: SessionId,

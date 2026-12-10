@@ -59,6 +59,7 @@ pub fn run() {
             commands::complete_objects,
             commands::object_columns,
             commands::sql_open,
+            commands::table_metadata,
             commands::sql_close,
             commands::sql_execute,
             commands::sql_explain,
