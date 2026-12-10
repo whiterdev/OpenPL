@@ -20,3 +20,11 @@
 .object-inspector th, .object-inspector td { text-align: left; padding: 4px; border-bottom: 1px solid var(--line); }
 .object-inspector pre { overflow: auto; max-height: 48vh; padding: 8px; background: var(--s0); }
 .object-inspector-diff { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.table-editor { width: min(1100px, 94vw); }
+.table-editor-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 16px 0 12px; }
+.table-editor-tabs [aria-selected="true"], .table-editor [aria-pressed="true"] { border-color: var(--accent); }
+.table-editor-grid { overflow: auto; max-height: 32vh; margin-bottom: 12px; }
+.table-editor-grid td { white-space: pre-wrap; min-width: 6ch; }
+.table-editor textarea { color: var(--text); background: var(--s0); }
+.table-editor :is(input, select, textarea) { border: 1px solid var(--field-line); }

@@ -48,6 +48,7 @@ export type CommandId =
   | "upperCase"
   | "lowerCase"
   | "editData"
+  | "rowForm"
   | "applyChanges"
   | "connect"
   | "disconnect"
@@ -141,6 +142,7 @@ const list: Command[] = [
   { id: "upperCase", label: "Mayúsculas", keys: "Ctrl+Shift+U" },
   { id: "lowerCase", label: "Minúsculas", keys: "Ctrl+Alt+U" },
   { id: "editData", label: "Editar datos", keys: "Ctrl+E" },
+  { id: "rowForm", label: "Vista de formulario", keys: "Alt+Shift+F" },
   { id: "applyChanges", label: "Aplicar cambios", keys: "Ctrl+Shift+Enter" },
   { id: "connect", label: "Conectar", keys: "Ctrl+Shift+L" },
   { id: "disconnect", label: "Desconectar" },

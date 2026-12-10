@@ -283,6 +283,7 @@ export function SqlWindow({
   const count = pendingCount(pending);
   useEffect(() => { onPendingChange?.(count); }, [count, onPendingChange]);
   const [selected, setSelected] = useState<CellPosition | null>(null);
+  const [rowForm, setRowForm] = useState(false);
   const [conflicts, setConflicts] = useState<{ list: Conflict[]; rowsOf: number[] } | null>(null);
   const [applying, setApplying] = useState(false);
 
@@ -987,6 +988,7 @@ export function SqlWindow({
       void api.sqlCancel(sessionId);
     } : undefined,
     editData: !command && grid ? () => void toggleEdit() : undefined,
+    rowForm: !command && grid ? () => setRowForm((current) => !current) : undefined,
     applyChanges: editSession && pendingCount(pending) ? () => void applyChanges() : undefined,
     commit: busy ? undefined : () => void transaction("commit"),
     rollback: busy ? undefined : () => void transaction("rollback"),
@@ -1056,6 +1058,7 @@ export function SqlWindow({
     }),
     ...pending.inserts,
   ] : [], [grid, offset, pending]);
+  const formRow = Math.min(selected?.row ?? 0, Math.max(0, displayRows.length - 1));
   const status: (RowStatus | null)[] = useMemo(() => {
     const conflictRows = new Set(conflicts?.list.map((c) => conflicts.rowsOf[c.index]) ?? []);
     return displayRows.map((_, row) => {
@@ -1223,6 +1226,9 @@ export function SqlWindow({
               {editSession ? "Editando" : "Editar"} <span className="kbd">{key("editData")}</span>
             </button>
           )}
+          {tab === "results" && grid && !command && <button className="btn" aria-pressed={rowForm} onClick={actions.rowForm}>
+            Formulario <span className="kbd">{key("rowForm")}</span>
+          </button>}
           {tab === "results" && editSession && (
             <>
               <button className="ib" aria-label="Agregar fila" title="Agregar fila vacía" onClick={addRow} disabled={fetching || applying}>
@@ -1317,13 +1323,34 @@ export function SqlWindow({
                       </div>
                     </section>
                   )}
-                  <ResultGrid queryKey={grid.cursor} columns={visibleColumns} rows={displayRows} status={status}
+                  {rowForm && !command ? <div className="sql-row-form">
+                    {!displayRows.length ? <p>Sin filas</p> : <>
+                      <div className="sql-row-form-nav">
+                        <button type="button" className="btn" disabled={formRow === 0 || applying || fetching}
+                          onClick={() => setSelected({ row: formRow - 1, col: 0 })}>Anterior</button>
+                        <span>{formRow + 1} / {displayRows.length}{grid.more ? "+" : ""}</span>
+                        <button type="button" className="btn" disabled={formRow >= displayRows.length - 1 || applying || fetching}
+                          onClick={() => setSelected({ row: formRow + 1, col: 0 })}>Siguiente</button>
+                        {grid.more && <button type="button" className="btn" disabled={fetching || applying}
+                          onClick={() => void fetchAll()}>Cargar filas</button>}
+                      </div>
+                      {visibleColumns.map((column, col) => {
+                        const value = displayRows[formRow][col];
+                        const editable = Boolean(editSession?.names[col]) && !column.lob && status[formRow] !== "delete";
+                        return <label key={col}>{column.name}
+                          <input value={value ?? ""} placeholder={value === null ? "NULL" : undefined} readOnly={!editable}
+                            disabled={applying || fetching}
+                            onChange={(event) => editCell({ row: formRow, col }, event.target.value || null)} />
+                        </label>;
+                      })}
+                    </>}
+                  </div> : <ResultGrid queryKey={grid.cursor} columns={visibleColumns} rows={displayRows} status={status}
                     isModified={isModified} editable={editSession ? editSession.names.map(Boolean) : null}
                     selected={selected} onSelect={fetching ? () => {} : setSelected} onEdit={editCell}
                     scrollRef={gridScroll} fetching={fetchingHere(grid.cursor)} fetchError={fetchError?.cursor === grid.cursor ? fetchError.message : null} more={grid.more}
                     onNotice={setNotice} onPasteCells={editSession ? pasteCells : undefined} insertTable={insertTable
                       ? (insertTable.owner ? [insertTable.owner, insertTable.name] : [insertTable.name])
-                      : undefined} />
+                      : undefined} />}
                 </>
               )}
         </div>

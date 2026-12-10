@@ -161,7 +161,7 @@ enum TestOutputValue {
     },
 }
 
-fn result_columns(columns: &[ColumnInfo]) -> Vec<Column> {
+pub(crate) fn result_columns(columns: &[ColumnInfo]) -> Vec<Column> {
     columns
         .iter()
         .map(|c| Column {

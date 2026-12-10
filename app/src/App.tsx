@@ -34,6 +34,7 @@ import { markSeen, unseenRelease } from "./changelog";
 import { version as appVersion } from "../package.json";
 import { ObjectInspector, type Inspection } from "./components/ObjectInspector";
 import { ObjectDraftDialog } from "./components/ObjectDraftDialog";
+import { TableEditor } from "./components/TableEditor";
 import { createDraft, dropDraft, privilegesQuery } from "./objectDraft";
 import { hasObjectDdl } from "./objectMenu";
 import type { CompileSession, ProgramActions } from "./components/ProgramWindow";
@@ -108,6 +109,7 @@ const sqlTabActions = [
   "commit",
   "rollback",
   "editData",
+  "rowForm",
   "applyChanges",
   "save",
   "complete",
@@ -193,6 +195,7 @@ export default function App() {
   const [client, setClient] = useState<ClientInfo | null>(null);
   const [inspection, setInspection] = useState<Inspection | null>(null);
   const [draft, setDraft] = useState<{ object: ObjectInfo; connection: ActiveConnection; action: "rename" | "account" } | null>(null);
+  const [tableEditor, setTableEditor] = useState<{ object: ObjectInfo; connection: ActiveConnection } | null>(null);
   const [connections, setConnections] = useState<ActiveConnection[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [states, setStates] = useState<Record<string, SessionState>>({});
@@ -415,7 +418,7 @@ export default function App() {
       if (e.defaultPrevented) return;
       // La grilla maneja su copia localmente. El editor y los campos usan la copia nativa.
       if (matches(e, commands.copyGrid.keys!)) return;
-      if (showLogin || showTheme || showPalette || inspection || draft || updateOffer || tool) {
+      if (showLogin || showTheme || showPalette || inspection || draft || tableEditor || updateOffer || tool) {
         if (isWebviewKey(e)) e.preventDefault();
         return;
       }
@@ -1076,6 +1079,10 @@ export default function App() {
     at?: { partKind: string; line: number; column: number },
   ) {
     if (!connection) return;
+    if (object.object_type === "Table" && mode === "edit") {
+      setTableEditor({ object, connection });
+      return;
+    }
     const opensSource = supportsProgram.has(object.object_type);
     const opensDdl = mode === "definition" && !opensSource && hasObjectDdl(object.object_type);
     if (!opensSource && !opensDdl) {
@@ -1815,6 +1822,11 @@ export default function App() {
         />
       )}
       {inspection && <ObjectInspector {...inspection} onClose={() => setInspection(null)} />}
+      {tableEditor && <TableEditor object={tableEditor.object} sessionId={tableEditor.connection.sessionId}
+        onClose={() => setTableEditor(null)} onData={() => {
+          queryData(tableEditor.object, true, false, tableEditor.connection);
+          setTableEditor(null);
+        }} />}
       {draft && <ObjectDraftDialog object={draft.object} action={draft.action} onClose={() => setDraft(null)}
         onPrepare={(sql) => { void openSql(draft.connection, sql); setDraft(null); }} />}
     </div>
