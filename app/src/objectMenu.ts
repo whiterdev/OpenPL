@@ -1,6 +1,6 @@
 import type { ContextItem } from "./components/ContextMenu";
 import { commands } from "./keymap";
-import { canRename, type DraftAction } from "./objectDraft";
+import { canRename, jobActions, type DraftAction, type JobAction } from "./objectDraft";
 import type { ObjectType } from "./types";
 
 export type MenuEntry = ContextItem | "sep";
@@ -23,6 +23,7 @@ export interface ObjectMenuHandlers {
   draft?: (action: DraftAction) => void;
   canDrop?: boolean;
   test?: () => void;
+  job?: (action: JobAction) => void;
 }
 
 const CODE_TYPES = new Set<ObjectType>(["Package", "Procedure", "Function", "Trigger", "Type", "JavaSource", "JavaClass"]);
@@ -53,6 +54,12 @@ export function objectMenuItems(t: ObjectType, h: ObjectMenuHandlers): MenuEntry
   const user = t === "User";
   const draft = h.draft;
   const items: MenuEntry[] = [{ label: "Abrir", keys: "Enter", run: h.open }];
+  if (t === "Job" && h.job) {
+    const runJob = h.job;
+    for (const action of Object.keys(jobActions) as JobAction[]) {
+      items.push({ label: jobActions[action], run: () => runJob(action) });
+    }
+  }
   if (t === "Package" || t === "Type") items.push(
     { label: "Ver Spec y Body", run: h.view },
     { label: "Editar Spec y Body", run: h.edit },

@@ -1,5 +1,7 @@
 # Comportamiento: explorador de objetos
 
+- **Jobs de Oracle Scheduler:** Abrir prepara el bloque de inicio en una pestaña SQL. Iniciar, Detener y Desactivar piden confirmación con el job y la conexión antes de ejecutar. Iniciar solicita la ejecución en segundo plano. Detener y Desactivar se ejecutan sin forzar.
+
 Redactado con palabras propias a partir del diseño (§7.3) y del mockup "1 · Ventana de programa".
 
 - Panel izquierdo. Cabecera con íconos Objetos / Buscar / Historial (en v1 solo Objetos) y el

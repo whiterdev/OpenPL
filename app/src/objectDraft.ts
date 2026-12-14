@@ -4,6 +4,19 @@ import { identifier } from "./sqlName";
 type ObjectName = Pick<ObjectInfo, "name" | "owner" | "object_type">;
 export type DraftAction = "create" | "rename" | "drop" | "account" | "privileges";
 const qualified = ({ owner, name }: ObjectName) => owner ? identifier(owner) + "." + identifier(name) : identifier(name);
+export const jobActions = { start: "Iniciar", stop: "Detener", disable: "Desactivar" } as const;
+export type JobAction = keyof typeof jobActions;
+
+export function jobDraft(object: ObjectName, action: JobAction) {
+  if (object.object_type !== "Job") return;
+  const name = "'" + qualified(object).replace(/'/g, "''") + "'";
+  const call = {
+    start: `RUN_JOB(job_name => ${name}, use_current_session => FALSE)`,
+    stop: `STOP_JOB(job_name => ${name}, force => FALSE)`,
+    disable: `DISABLE(name => ${name}, force => FALSE)`,
+  }[action];
+  return `BEGIN\n  SYS.DBMS_SCHEDULER.${call};\nEND;\n/`;
+}
 const globalKinds: Partial<Record<ObjectType, string>> = {
   User: "USER", Role: "ROLE", Profile: "PROFILE", Tablespace: "TABLESPACE", Directory: "DIRECTORY",
 };

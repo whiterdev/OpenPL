@@ -12,6 +12,18 @@ export interface Release {
 
 export const changelog: Release[] = [
   {
+    version: "1.0.0-beta.25",
+    date: "2026-12-14",
+    changes: [
+      "Salida se abre cuando el script devuelve DBMS_OUTPUT, aunque termine con un SELECT.",
+      "El menú de Jobs de Oracle Scheduler permite abrir el código e iniciar, detener o desactivar un job con confirmación.",
+    ],
+    tests: [
+      "En una conexión de pruebas, ejecutar un bloque con DBMS_OUTPUT seguido de un SELECT y alternar entre Salida y Resultados.",
+      "En el explorador, hacer clic derecho en un job de prueba, elegir Abrir y comprobar el bloque SQL. Probar la confirmación con un job de prueba.",
+    ],
+  },
+  {
     version: "1.0.0-beta.24",
     date: "2026-12-10",
     changes: [
