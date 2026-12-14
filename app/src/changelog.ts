@@ -12,6 +12,18 @@ export interface Release {
 
 export const changelog: Release[] = [
   {
+    version: "1.0.0-beta.26",
+    date: "2026-12-14",
+    changes: [
+      "Crear y editar tablas abre una pestaña de trabajo con una grilla de columnas editable.",
+      "Ver SQL reúne los cambios de estructura y permite copiarlos o abrirlos en una ventana SQL.",
+    ],
+    tests: [
+      "En el explorador, hacer clic derecho en Tablas y elegir Nuevo. Cargar el nombre y agregar columnas.",
+      "Abrir una tabla existente con Editar. Cambiar una celda en Columnas y revisar la sentencia en Ver SQL.",
+    ],
+  },
+  {
     version: "1.0.0-beta.25",
     date: "2026-12-14",
     changes: [
