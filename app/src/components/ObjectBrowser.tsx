@@ -45,7 +45,7 @@ import {
 import { api } from "../api";
 import { commands, formatKeys } from "../keymap";
 import { objectMenuItems, type InspectMode } from "../objectMenu";
-import { createDraft, dropDraft, type DraftAction } from "../objectDraft";
+import { createDraft, dropDraft, type DraftAction, type JobAction } from "../objectDraft";
 import { describeError, type ActiveConnection, type ObjectInfo, type ObjectType, type Scope } from "../types";
 import { ContextMenu, type ContextItem } from "./ContextMenu";
 import { ToolsDialog } from "./ToolsDialog";
@@ -115,6 +115,7 @@ interface Props {
   onExportData?: (o: ObjectInfo) => void;
   onInspect?: (object: ObjectInfo, mode: InspectMode) => void;
   onDraft?: (action: DraftAction, type: ObjectType, object?: ObjectInfo) => void;
+  onJob?: (object: ObjectInfo, action: JobAction) => void;
   onTest?: (o: ObjectInfo, x: number, y: number) => void;
   onSearchSchema?: () => void;
   onStatementHistory?: () => void;
@@ -194,7 +195,7 @@ export function SchemaSearch({ connection, close, open, onConnectionLost }: {
   );
 }
 
-export function ObjectBrowser({ connection, onOpenObject, onConnectionLost, refreshKey, onNotice, onQueryData, onEditData, onExportData, onInspect, onDraft, onTest, onSearchSchema, onStatementHistory }: Props) {
+export function ObjectBrowser({ connection, onOpenObject, onConnectionLost, refreshKey, onNotice, onQueryData, onEditData, onExportData, onInspect, onDraft, onJob, onTest, onSearchSchema, onStatementHistory }: Props) {
   const [scope, setScope] = useState<Scope>("Mine");
   const [filter, setFilter] = useState("");
   const [query, setQuery] = useState<string | null>(null);
@@ -227,6 +228,7 @@ export function ObjectBrowser({ connection, onOpenObject, onConnectionLost, refr
       exportData: onExportData && (() => onExportData(o)),
       inspect: onInspect && ((mode) => onInspect(o, mode)),
       draft: onDraft && ((action) => onDraft(action, o.object_type, o)),
+      job: onJob && ((action) => onJob(o, action)),
       canDrop: !!dropDraft(o),
       test: onTest && (() => onTest(o, e.clientX, e.clientY)),
     });

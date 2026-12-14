@@ -35,7 +35,7 @@ import { version as appVersion } from "../package.json";
 import { ObjectInspector, type Inspection } from "./components/ObjectInspector";
 import { ObjectDraftDialog } from "./components/ObjectDraftDialog";
 import { TableEditor } from "./components/TableEditor";
-import { createDraft, dropDraft, privilegesQuery } from "./objectDraft";
+import { createDraft, dropDraft, jobActions, jobDraft, privilegesQuery } from "./objectDraft";
 import { hasObjectDdl } from "./objectMenu";
 import type { CompileSession, ProgramActions } from "./components/ProgramWindow";
 import { pendingDiscardMessage } from "./gridEdits";
@@ -1079,6 +1079,11 @@ export default function App() {
     at?: { partKind: string; line: number; column: number },
   ) {
     if (!connection) return;
+    const jobSql = mode === "view" ? jobDraft(object, "start") : undefined;
+    if (jobSql) {
+      await openSql(connection, jobSql, false, false, undefined, false, object.name);
+      return;
+    }
     if (object.object_type === "Table" && mode === "edit") {
       setTableEditor({ object, connection });
       return;
@@ -1452,6 +1457,13 @@ export default function App() {
             onEditData={(object) => queryData(object, true)}
             onExportData={(object) => queryData(object, false, true)}
             onInspect={(object, mode) => setInspection({ object, mode, sessionId: active.sessionId })}
+            onJob={(object, action) => {
+              const sql = jobDraft(object, action);
+              const label = `${jobActions[action]} ${objectName(object.owner, object.name)}`;
+              if (sql && window.confirm(`¿${label} en ${active.label}?`)) {
+                void openSql(active, sql, true, false, undefined, false, label);
+              }
+            }}
             onDraft={(action, type, object) => {
               if (action === "create") {
                 const sql = createDraft(type);

@@ -459,6 +459,18 @@ test("cada ejecución SQL limpia Salida y vuelve a abrir el panel plegado", asyn
   }
 });
 
+test("muestra DBMS_OUTPUT aunque el script termine con un SELECT", async () => {
+  vi.spyOn(api, "sqlExecute")
+    .mockResolvedValueOnce({ result: { kind: "Done", message: "Listo" }, elapsed_ms: 1, output: ["hola"], transaction: false })
+    .mockResolvedValueOnce({
+      result: { kind: "Query", cursor: 1, columns: [], page: { rows: [], more: false } },
+      elapsed_ms: 1, output: [], transaction: false,
+    });
+  const { ref } = setup("begin null; end;\n/\nselect 1 from dual;");
+  await act(async () => ref.current!.executeScript!());
+  expect(within(screen.getByRole("tabpanel", { name: "Salida" })).getByText("hola")).toBeVisible();
+});
+
 test("conserva DBMS_OUTPUT y la transacción de un bloque fallido", async () => {
   const exec = vi.spyOn(api, "sqlExecute").mockResolvedValueOnce({
     result: { kind: "Failed", error: { code: "ORA-20000", kind: "Other", message: "Error de prueba" } },

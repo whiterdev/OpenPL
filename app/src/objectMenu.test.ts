@@ -30,6 +30,14 @@ function expectPending(x: ContextItem | undefined) {
 }
 
 describe("objectMenuItems", () => {
+  test("un job del Scheduler tiene acciones de estado", () => {
+    const job = vi.fn();
+    const h = handlers();
+    Object.assign(h, { job });
+    for (const label of ["Iniciar", "Detener", "Desactivar"]) item("Job", label, h)?.run?.();
+    expect(job.mock.calls).toEqual([["start"], ["stop"], ["disable"]]);
+    expect(item("DbmsJob", "Detener", h)).toBeUndefined();
+  });
   test("conecta las acciones del inspector", () => {
     const inspect = vi.fn();
     const h = handlers({ inspect });

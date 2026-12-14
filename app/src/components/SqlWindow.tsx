@@ -434,6 +434,7 @@ export function SqlWindow({
     setRunning(true);
     let startedSql = false;
     let lastQuery = false;
+    let hasDbmsOutput = false;
     let produced = 0;
     let outputPrepared = false;
     let productionApproved = environment !== "prod";
@@ -573,7 +574,10 @@ export function SqlWindow({
           return false;
         }
         rememberStatement(statement.text, true);
-        if (sqlplus.settings.serveroutput) outcome.output.forEach((line) => log("output", line));
+        if (sqlplus.settings.serveroutput && outcome.output.length > 0) {
+          hasDbmsOutput = true;
+          outcome.output.forEach((line) => log("output", line));
+        }
         if (createdObject(sql)) sqlplus.lastCreated = sql;
         if (outcome.test_outputs?.length) {
           for (const output of outcome.test_outputs) {
@@ -619,7 +623,7 @@ export function SqlWindow({
     }
     try {
       if (await executeStatements(list)) {
-        setTab(command ? "output" : lastQuery ? "results" : declaredOutputs?.length ? "variables" : "output");
+        setTab(command || hasDbmsOutput ? "output" : lastQuery ? "results" : declaredOutputs?.length ? "variables" : "output");
       }
     } finally {
       flushOutput();
