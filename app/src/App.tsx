@@ -136,6 +136,7 @@ interface ProgramTab {
   label: string;
   connection?: ActiveConnection;
   object?: Pick<ObjectInfo, "owner" | "name" | "object_type">;
+  table?: { object: ObjectInfo; create?: boolean };
   readOnly: boolean;
   dirty: boolean;
   parts?: ProgramPart[];
@@ -195,7 +196,6 @@ export default function App() {
   const [client, setClient] = useState<ClientInfo | null>(null);
   const [inspection, setInspection] = useState<Inspection | null>(null);
   const [draft, setDraft] = useState<{ object: ObjectInfo; connection: ActiveConnection; action: "rename" | "account" } | null>(null);
-  const [tableEditor, setTableEditor] = useState<{ object: ObjectInfo; connection: ActiveConnection } | null>(null);
   const [connections, setConnections] = useState<ActiveConnection[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [states, setStates] = useState<Record<string, SessionState>>({});
@@ -418,7 +418,7 @@ export default function App() {
       if (e.defaultPrevented) return;
       // La grilla maneja su copia localmente. El editor y los campos usan la copia nativa.
       if (matches(e, commands.copyGrid.keys!)) return;
-      if (showLogin || showTheme || showPalette || inspection || draft || tableEditor || updateOffer || tool) {
+      if (showLogin || showTheme || showPalette || inspection || draft || updateOffer || tool) {
         if (isWebviewKey(e)) e.preventDefault();
         return;
       }
@@ -1085,7 +1085,9 @@ export default function App() {
       return;
     }
     if (object.object_type === "Table" && mode === "edit") {
-      setTableEditor({ object, connection });
+      const id = JSON.stringify(["table", connection.sessionId, object.owner, object.name]);
+      if (programs.some((tab) => tab.id === id)) setProgramId(id);
+      else addProgram({ id, label: `${object.name} · Tabla`, connection, table: { object }, readOnly: false, dirty: false });
       return;
     }
     const opensSource = supportsProgram.has(object.object_type);
@@ -1466,6 +1468,11 @@ export default function App() {
             }}
             onDraft={(action, type, object) => {
               if (action === "create") {
+                if (type === "Table") {
+                  const object: ObjectInfo = { owner: active.user?.toUpperCase() ?? "", name: "", object_type: "Table", status: "Valid", last_ddl_time: "" };
+                  addProgram({ id: crypto.randomUUID(), label: "Nueva tabla", connection: active, table: { object, create: true }, readOnly: false, dirty: false });
+                  return;
+                }
                 const sql = createDraft(type);
                 if (sql) void openSql(active, sql);
               } else if (object) {
@@ -1562,7 +1569,12 @@ export default function App() {
                   className="program-document"
                   hidden={tab.id !== programId}
                 >
-                  {tab.sql ? (
+                  {tab.table && tab.connection ? (
+                    <TableEditor {...tab.table} sessionId={tab.connection.sessionId}
+                      onClose={() => closeProgram(tab)} onDirty={dirtyHandler(tab.id)}
+                      onSql={(sql) => { void openSql(tab.connection!, sql); }}
+                      onData={() => queryData(tab.table!.object, true, false, tab.connection)} />
+                  ) : tab.sql ? (
                     <Suspense fallback={<p role="status">Cargando editor…</p>}>
                       {states[tab.sql.sessionId] === "Disconnected" && (
                         <div>
@@ -1834,11 +1846,6 @@ export default function App() {
         />
       )}
       {inspection && <ObjectInspector {...inspection} onClose={() => setInspection(null)} />}
-      {tableEditor && <TableEditor object={tableEditor.object} sessionId={tableEditor.connection.sessionId}
-        onClose={() => setTableEditor(null)} onData={() => {
-          queryData(tableEditor.object, true, false, tableEditor.connection);
-          setTableEditor(null);
-        }} />}
       {draft && <ObjectDraftDialog object={draft.object} action={draft.action} onClose={() => setDraft(null)}
         onPrepare={(sql) => { void openSql(draft.connection, sql); setDraft(null); }} />}
     </div>
