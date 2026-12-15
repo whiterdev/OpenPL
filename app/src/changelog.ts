@@ -12,6 +12,16 @@ export interface Release {
 
 export const changelog: Release[] = [
   {
+    version: "1.0.0-beta.29",
+    date: "2026-12-15",
+    changes: [
+      "El fondo personalizado también se ve en los editores SQL y PL/SQL y en la vista de comparación.",
+    ],
+    tests: [
+      "Guardar una imagen en Personalizar interfaz, abrir un editor SQL y comprobar que el fondo se vea detrás del código.",
+    ],
+  },
+  {
     version: "1.0.0-beta.28",
     date: "2026-12-15",
     changes: [
