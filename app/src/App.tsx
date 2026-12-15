@@ -23,7 +23,7 @@ import {
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api } from "./api";
-import { loadWorkspaceBackground } from "./workspaceBackground";
+import { loadLegacyBackground, loadWorkspaceBackground } from "./workspaceBackground";
 import { StartupCheck } from "./components/StartupCheck";
 import { LoginDialog } from "./components/LoginDialog";
 import { ConnectionBar } from "./components/ConnectionBar";
@@ -210,7 +210,12 @@ export default function App() {
   const statementId = useRef(0);
   const [showPalette, setShowPalette] = useState(false);
   const [themeMode, setThemeMode] = useState(() => activeTheme().mode);
-  const [background, setBackground] = useState(loadWorkspaceBackground);
+  const [background, setBackground] = useState(loadLegacyBackground);
+  useEffect(() => {
+    let active = true;
+    void loadWorkspaceBackground().then((saved) => { if (active) setBackground(saved); });
+    return () => { active = false; };
+  }, []);
   const [newMenu, setNewMenu] = useState<{ x: number; y: number } | null>(null);
   const [routineOptions, setRoutineOptions] = useState<{
     x: number; y: number; name: string; items: ContextItem[];
@@ -1454,7 +1459,10 @@ export default function App() {
       </header>
 
       {showPalette && <CommandPalette actions={actions} onClose={() => setShowPalette(false)} />}
-      <div className="body">
+      <div className={background.image ? "body has-workspace-background" : "body"}>
+        {background.image && <div className="workspace-background" aria-hidden>
+          <img alt="" src={background.image} style={{ opacity: background.opacity / 100, filter: `blur(${background.blur}px)` }} />
+        </div>}
         {active && explorerVisible && (
           <ObjectBrowser
             key={active.sessionId}
@@ -1500,9 +1508,6 @@ export default function App() {
           />
         )}
         <main className="workspace">
-          {background.image && <div className="workspace-background" aria-hidden>
-            <img alt="" src={background.image} style={{ opacity: background.opacity / 100, filter: `blur(${background.blur}px)` }} />
-          </div>}
           {active && workspaceOffer && <div className="workspace-restore" role="status">
             <span>Restaurar {workspaceOffer.tabs.length} {workspaceOffer.tabs.length === 1 ? "pestaña" : "pestañas"}</span>
             <button className="btn" onClick={() => void resolveWorkspace(active, workspaceOffer, true)}>Restaurar</button>

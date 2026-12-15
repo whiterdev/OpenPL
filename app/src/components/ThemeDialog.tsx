@@ -131,8 +131,10 @@ export function ThemeDialog({ onClose, background, onBackground }: {
   background?: WorkspaceBackground;
   onBackground?: (value: WorkspaceBackground) => void;
 }) {
-  const [backgroundDraft, setBackgroundDraft] = useState(background);
+  const [editedBackground, setBackgroundDraft] = useState<WorkspaceBackground>();
+  const backgroundDraft = editedBackground ?? background;
   const [readingImage, setReadingImage] = useState(false);
+  const [savingBackground, setSavingBackground] = useState(false);
   const [themes, setThemes] = useState<Theme[]>(() => loadThemes());
   const [stored] = useState(() => new Set(themes.map((t) => t.id)));
   const [original, setOriginal] = useState<Theme>(() => activeTheme());
@@ -184,22 +186,25 @@ export function ThemeDialog({ onClose, background, onBackground }: {
   }
 
   function cancel() {
+    if (savingBackground) return;
     applyTheme(original);
     onClose();
   }
 
   const trap = useFocusTrap(cancel, selectedRef);
 
-  function save() {
-    if (readingImage) return;
+  async function save() {
+    if (readingImage || savingBackground) return;
+    setSavingBackground(true);
     try {
       for (const theme of Object.values(edits)) saveCustomTheme({ ...theme, name: theme.name.trim() });
       if (backgroundDraft && backgroundDraft !== background) {
-        saveWorkspaceBackground(backgroundDraft);
+        await saveWorkspaceBackground(backgroundDraft);
         onBackground?.(backgroundDraft);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      setSavingBackground(false);
       return;
     }
     setActiveThemeId(draft.id);
@@ -263,7 +268,7 @@ export function ThemeDialog({ onClose, background, onBackground }: {
                 setError(null);
                 try {
                   const image = await readWorkspaceImage(file);
-                  setBackgroundDraft((value) => value && { ...value, image });
+                  setBackgroundDraft((value) => ({ ...(value ?? backgroundDraft), image }));
                 } catch (error) {
                   setError(error instanceof Error ? error.message : String(error));
                 } finally {
@@ -376,7 +381,7 @@ export function ThemeDialog({ onClose, background, onBackground }: {
             <button type="button" className="btn ghost" onClick={cancel}>
               Cancelar
             </button>
-            <button type="button" className="btn primary" disabled={nameMissing || readingImage} onClick={save}>
+            <button type="button" className="btn primary" disabled={nameMissing || readingImage || savingBackground} onClick={() => void save()}>
               Guardar
             </button>
           </div>

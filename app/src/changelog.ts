@@ -12,6 +12,18 @@ export interface Release {
 
 export const changelog: Release[] = [
   {
+    version: "1.0.0-beta.28",
+    date: "2026-12-15",
+    changes: [
+      "La imagen de fondo se extiende al panel lateral con el mismo desenfoque y transparencia.",
+      "Personalizar interfaz admite imágenes de más de 2 MB y conserva el fondo guardado en la Beta 27.",
+    ],
+    tests: [
+      "Elegir una imagen de más de 2 MB en Personalizar interfaz y guardar.",
+      "Abrir el explorador y comprobar que el fondo continúa detrás del panel lateral.",
+    ],
+  },
+  {
     version: "1.0.0-beta.27",
     date: "2026-12-15",
     changes: [
