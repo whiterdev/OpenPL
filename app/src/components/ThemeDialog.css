@@ -61,3 +61,7 @@
   .td-side { width: auto; max-height: 40%; border-right: 0; border-bottom: 1px solid var(--line); }
   .td-head { flex-wrap: wrap; }
 }
+.td-background { display: grid; gap: 8px; margin: 0 0 12px; padding: 8px; border: 1px solid var(--field-line); }
+.td-background label { display: grid; gap: 4px; }
+.td-background-preview { height: 100px; overflow: hidden; background: var(--s0); }
+.td-background-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }

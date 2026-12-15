@@ -275,6 +275,30 @@ pub async fn list_objects(
 }
 
 #[tauri::command]
+pub fn open_repository() -> Result<(), CoreError> {
+    const REPOSITORY: &str = "https://github.com/whiterdev/OpenPL";
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        let mut command = std::process::Command::new("rundll32.exe");
+        command.arg("url.dll,FileProtocolHandler");
+        command
+    };
+    #[cfg(target_os = "macos")]
+    let mut command = std::process::Command::new("open");
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    let mut command = std::process::Command::new("xdg-open");
+    command
+        .arg(REPOSITORY)
+        .spawn()
+        .map(|mut child| {
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+        })
+        .map_err(|error| CoreError::Io(error.to_string()))
+}
+
+#[tauri::command]
 pub async fn object_ddl(
     st: St<'_>,
     session_id: SessionId,

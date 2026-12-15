@@ -29,6 +29,7 @@ import type {
 } from "./types";
 
 export const api = {
+  openRepository: () => invoke<void>("open_repository"),
   tableMetadata: (sessionId: string, owner: string, name: string, section: TableSection) =>
     invoke<{ columns: SqlColumn[]; rows: QueryPage["rows"] }>("table_metadata", { sessionId, owner, name, section }),
   routineOverloads: (sessionId: string, owner: string, packageName: string | null, name: string) =>

@@ -54,6 +54,7 @@ pub fn run() {
             commands::list_objects,
             commands::routine_overloads,
             commands::object_ddl,
+            commands::open_repository,
             commands::editor_object,
             commands::describe_columns,
             commands::complete_objects,
