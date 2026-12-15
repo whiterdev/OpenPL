@@ -7,6 +7,18 @@ afterEach(() => vi.restoreAllMocks());
 
 const table = { name: "VENTAS", owner: "HR", object_type: "Table", status: "Valid", last_ddl_time: "" } as const;
 
+test("muestra el DDL existente y ofrece ver datos en solo lectura", async () => {
+  vi.spyOn(api, "tableMetadata").mockResolvedValue({ columns: [], rows: [] });
+  vi.spyOn(api, "objectDdl").mockResolvedValue("CREATE TABLE HR.VENTAS (ID NUMBER);");
+  const onData = vi.fn();
+  render(<TableEditor object={table} sessionId="workspace" onData={onData} onClose={vi.fn()} />);
+  fireEvent.click(screen.getByRole("tab", { name: "Ver SQL" }));
+  expect(await screen.findByText("CREATE TABLE HR.VENTAS (ID NUMBER);")).toBeVisible();
+  fireEvent.click(screen.getByRole("tab", { name: "Datos" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ver datos" }));
+  expect(onData).toHaveBeenCalledWith(false);
+});
+
 test("edita el nombre y la nulabilidad en la fila existente", async () => {
   vi.spyOn(api, "tableMetadata").mockResolvedValue({
     columns: [],

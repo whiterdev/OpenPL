@@ -14,6 +14,7 @@ import {
 } from "../themes";
 import { useFocusTrap } from "../useFocusTrap";
 import "./ThemeDialog.css";
+import { readWorkspaceImage, saveWorkspaceBackground, type WorkspaceBackground } from "../workspaceBackground";
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const LAST_KEY = { dark: "openpl.theme.lastDark", light: "openpl.theme.lastLight" } as const;
@@ -125,7 +126,13 @@ function ColorField({
   );
 }
 
-export function ThemeDialog({ onClose }: { onClose: () => void }) {
+export function ThemeDialog({ onClose, background, onBackground }: {
+  onClose: () => void;
+  background?: WorkspaceBackground;
+  onBackground?: (value: WorkspaceBackground) => void;
+}) {
+  const [backgroundDraft, setBackgroundDraft] = useState(background);
+  const [readingImage, setReadingImage] = useState(false);
   const [themes, setThemes] = useState<Theme[]>(() => loadThemes());
   const [stored] = useState(() => new Set(themes.map((t) => t.id)));
   const [original, setOriginal] = useState<Theme>(() => activeTheme());
@@ -184,8 +191,13 @@ export function ThemeDialog({ onClose }: { onClose: () => void }) {
   const trap = useFocusTrap(cancel, selectedRef);
 
   function save() {
+    if (readingImage) return;
     try {
       for (const theme of Object.values(edits)) saveCustomTheme({ ...theme, name: theme.name.trim() });
+      if (backgroundDraft && backgroundDraft !== background) {
+        saveWorkspaceBackground(backgroundDraft);
+        onBackground?.(backgroundDraft);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       return;
@@ -240,6 +252,34 @@ export function ThemeDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="td-main">
+          {backgroundDraft && <fieldset className="td-background">
+            <legend>Fondo del área de trabajo</legend>
+            <label>Imagen local <input type="file" accept="image/png,image/jpeg,image/webp,image/gif"
+              disabled={readingImage} onChange={async (event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                if (!file) return;
+                setReadingImage(true);
+                setError(null);
+                try {
+                  const image = await readWorkspaceImage(file);
+                  setBackgroundDraft((value) => value && { ...value, image });
+                } catch (error) {
+                  setError(error instanceof Error ? error.message : String(error));
+                } finally {
+                  setReadingImage(false);
+                }
+              }} /></label>
+            {backgroundDraft.image && <>
+              <div className="td-background-preview"><img alt="Vista previa del fondo" src={backgroundDraft.image}
+                style={{ opacity: backgroundDraft.opacity / 100, filter: `blur(${backgroundDraft.blur}px)` }} /></div>
+              <label>Desenfoque · {backgroundDraft.blur} px<input type="range" min={0} max={24} value={backgroundDraft.blur}
+                onChange={(event) => setBackgroundDraft({ ...backgroundDraft, blur: Number(event.target.value) })} /></label>
+              <label>Transparencia · {100 - backgroundDraft.opacity}%<input type="range" min={0} max={100} value={100 - backgroundDraft.opacity}
+                onChange={(event) => setBackgroundDraft({ ...backgroundDraft, opacity: 100 - Number(event.target.value) })} /></label>
+              <button type="button" className="btn" onClick={() => setBackgroundDraft({ ...backgroundDraft, image: "" })}>Quitar fondo</button>
+            </>}
+          </fieldset>}
           <div className="td-head">
             <label className="td-field">
               <span>Nombre</span>
@@ -336,7 +376,7 @@ export function ThemeDialog({ onClose }: { onClose: () => void }) {
             <button type="button" className="btn ghost" onClick={cancel}>
               Cancelar
             </button>
-            <button type="button" className="btn primary" disabled={nameMissing} onClick={save}>
+            <button type="button" className="btn primary" disabled={nameMissing || readingImage} onClick={save}>
               Guardar
             </button>
           </div>

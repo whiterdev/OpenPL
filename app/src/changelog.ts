@@ -12,6 +12,19 @@ export interface Release {
 
 export const changelog: Release[] = [
   {
+    version: "1.0.0-beta.27",
+    date: "2026-12-15",
+    changes: [
+      "Personalizar interfaz permite usar una imagen local de fondo y ajustar su desenfoque y transparencia.",
+      "El ícono de GitHub de la barra superior abre el repositorio.",
+      "El editor de tablas muestra el DDL actual y los cambios pendientes en Ver SQL. Datos permite consultar las filas.",
+    ],
+    tests: [
+      "Elegir una imagen en Personalizar interfaz, ajustar los controles y guardar.",
+      "Abrir una tabla existente y comprobar Ver SQL y Datos → Ver datos.",
+    ],
+  },
+  {
     version: "1.0.0-beta.26",
     date: "2026-12-14",
     changes: [

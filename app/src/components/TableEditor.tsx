@@ -8,20 +8,42 @@ import "./ObjectInspector.css";
 const tabs = ["Datos", ...Object.keys(tableSections) as TableSection[], "Ver SQL"] as const;
 type Tab = typeof tabs[number];
 
-const commonTypes = ["VARCHAR2(100)", "NUMBER", "CHAR(1)", "DATE", "TIMESTAMP", "CLOB", "BLOB", "RAW(16)"];
+const commonTypes = [
+  "VARCHAR2(100)", "NVARCHAR2(100)", "CHAR(1)", "NCHAR(1)", "NUMBER", "NUMBER(10,2)",
+  "BINARY_FLOAT", "BINARY_DOUBLE", "FLOAT", "DATE", "TIMESTAMP", "TIMESTAMP WITH TIME ZONE",
+  "TIMESTAMP WITH LOCAL TIME ZONE", "INTERVAL YEAR TO MONTH", "INTERVAL DAY TO SECOND",
+  "RAW(16)", "LONG", "LONG RAW", "BLOB", "CLOB", "NCLOB", "BFILE", "ROWID", "UROWID",
+];
+const enabledControls = {
+  Claves: { status: 3, enable: 1, disable: 2 },
+  Restricciones: { status: 1, enable: 1, disable: 2 },
+  Triggers: { status: 2, enable: 1, disable: 2 },
+};
 const newColumn = (id: number): TableColumnDraft => ({ id, name: "", type: "VARCHAR2(100)", nullable: true, expression: "", comment: "" });
 
 export function TableEditor({ object, create = false, sessionId, onData, onClose, onDirty, onSql }: {
   object: ObjectInfo;
   create?: boolean;
   sessionId: string;
-  onData: () => void;
+  onData: (edit: boolean) => void;
   onClose: () => void;
   onDirty?: (dirty: boolean) => void;
   onSql?: (sql: string) => void;
 }) {
   const prefix = useId();
   const [tab, setTab] = useState<Tab>(create ? "General" : "Columnas");
+  const [ddl, setDdl] = useState<{ text: string } | { error: string }>();
+  const viewingSql = tab === "Ver SQL";
+  useEffect(() => {
+    if (create || !viewingSql) return;
+    let current = true;
+    setDdl(undefined);
+    void api.objectDdl(sessionId, "Table", object.owner, object.name).then(
+      (text) => { if (current) setDdl({ text }); },
+      (error: unknown) => { if (current) setDdl({ error: describeError(error).message }); },
+    );
+    return () => { current = false; };
+  }, [create, viewingSql, sessionId, object.owner, object.name]);
   const visibleTabs: readonly Tab[] = create ? tabs.filter((name) => name !== "Datos") : tabs;
   const [owner, setOwner] = useState(object.owner);
   const [name, setName] = useState(object.name);
@@ -43,6 +65,9 @@ export function TableEditor({ object, create = false, sessionId, onData, onClose
   const [copyStatus, setCopyStatus] = useState("");
   const section = tab === "Datos" || tab === "Ver SQL" ? null : tab;
   const operation = section ? tableSections[section].actions[index] : null;
+  const toggle = section === "Claves" || section === "Restricciones" || section === "Triggers"
+    ? enabledControls[section]
+    : undefined;
   const target = create ? { ...object, owner, name } : object;
   const statement = section && target.name.trim() ? tableStatement(target, section, index, fields) : "";
   const columnSql = rows ? columnDraftSql(target, rows, original, create) : [];
@@ -137,7 +162,10 @@ export function TableEditor({ object, create = false, sessionId, onData, onClose
         className="btn" onClick={() => changeTab(name)}>{name}</button>)}
     </div>
     <div role="tabpanel" id={`${prefix}-panel`} aria-labelledby={`${prefix}-tab-${visibleTabs.indexOf(tab)}`}>
-      {tab === "Datos" && <button className="btn" onClick={onData}>Editar filas</button>}
+      {tab === "Datos" && <>
+        <button className="btn" onClick={() => onData(false)}>Ver datos</button>
+        <button className="btn" onClick={() => onData(true)}>Editar filas</button>
+      </>}
       {tab === "General" && <div className="table-editor-properties">
         <label>Esquema<input value={owner} readOnly={!create} onChange={(event) => setOwner(event.target.value)} /></label>
         <label>Nombre de tabla<input value={name} onChange={(event) => setName(event.target.value)} /></label>
@@ -182,7 +210,26 @@ export function TableEditor({ object, create = false, sessionId, onData, onClose
                   setSelected(rowIndex);
                   selectFields(index, row);
                 }}>{row[0]}</button></td>
-                {row.slice(1).map((cell, columnIndex) => <td key={columnIndex}>{cell ?? "—"}</td>)}
+                {row.slice(1).map((cell, columnIndex) => {
+                  if (!toggle || columnIndex + 1 !== toggle.status || !row[0]) return <td key={columnIndex}>{cell ?? "—"}</td>;
+                  const args = section === "Triggers" ? [row[0], row[1] ?? object.owner] : [row[0]];
+                  const matches = (item: typeof draft[number]) => item.section === section &&
+                    (item.index === toggle.enable || item.index === toggle.disable) &&
+                    args.every((value, i) => item.fields[i] === value);
+                  const pending = draft.find(matches);
+                  const enabled = cell === "ENABLED";
+                  return <td key={columnIndex}><input type="checkbox" aria-label={`Habilitar ${row[0]}`}
+                    checked={pending ? pending.index === toggle.enable : enabled}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setDraft((previous) => {
+                        const remaining = previous.filter((item) => !matches(item));
+                        return checked === enabled ? remaining : [...remaining, {
+                          section, index: checked ? toggle.enable : toggle.disable, fields: args,
+                        }];
+                      });
+                    }} /></td>;
+                })}
               </tr>)}</tbody>
             </table>
           </div>}
@@ -208,7 +255,15 @@ export function TableEditor({ object, create = false, sessionId, onData, onClose
           <span role="status">{copyStatus}</span>
         </form>
       </>}
-      {tab === "Ver SQL" && (invalid ? <p role="status">Revisá el nombre, las columnas y las propiedades de la tabla.</p> : !script ? <p>Sin cambios</p> : <>
+      {viewingSql && !create && <section aria-label="DDL actual">
+        <h3>DDL actual</h3>
+        {!ddl ? <p role="status">Cargando DDL…</p> : "error" in ddl ? <p role="alert">{ddl.error}</p> : <>
+          <button className="btn" onClick={() => onSql?.(ddl.text)} disabled={!onSql}>Abrir DDL</button>
+          <pre>{ddl.text}</pre>
+        </>}
+      </section>}
+      {viewingSql && !create && <h3>Cambios pendientes</h3>}
+      {viewingSql && (invalid ? <p role="status">Revisá el nombre, las columnas y las propiedades de la tabla.</p> : !script ? <p>Sin cambios</p> : <>
         {onSql && <button type="button" className="btn" onClick={() => onSql(script)}>Abrir SQL</button>}
         <button type="button" className="btn" onClick={() => {
           void clipboard.writeText(script).then(

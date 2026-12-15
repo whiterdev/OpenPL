@@ -11,6 +11,7 @@ import {
 import {
   CaretDown,
   CheckCircle,
+  GithubLogo,
   WarningCircle,
   MagnifyingGlass,
   Moon,
@@ -22,6 +23,7 @@ import {
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api } from "./api";
+import { loadWorkspaceBackground } from "./workspaceBackground";
 import { StartupCheck } from "./components/StartupCheck";
 import { LoginDialog } from "./components/LoginDialog";
 import { ConnectionBar } from "./components/ConnectionBar";
@@ -208,6 +210,7 @@ export default function App() {
   const statementId = useRef(0);
   const [showPalette, setShowPalette] = useState(false);
   const [themeMode, setThemeMode] = useState(() => activeTheme().mode);
+  const [background, setBackground] = useState(loadWorkspaceBackground);
   const [newMenu, setNewMenu] = useState<{ x: number; y: number } | null>(null);
   const [routineOptions, setRoutineOptions] = useState<{
     x: number; y: number; name: string; items: ContextItem[];
@@ -1441,6 +1444,13 @@ export default function App() {
             <Moon size={16} aria-hidden />
           )}
         </button>
+        <button className="ib" type="button" aria-label="Repositorio en GitHub" title="Repositorio en GitHub" onClick={() => {
+          if (!isTauri()) {
+            window.open("https://github.com/whiterdev/OpenPL", "_blank", "noopener,noreferrer");
+            return;
+          }
+          void api.openRepository().catch((error: unknown) => showNotice(describeError(error).message, "error"));
+        }}><GithubLogo size={16} aria-hidden /></button>
       </header>
 
       {showPalette && <CommandPalette actions={actions} onClose={() => setShowPalette(false)} />}
@@ -1490,6 +1500,9 @@ export default function App() {
           />
         )}
         <main className="workspace">
+          {background.image && <div className="workspace-background" aria-hidden>
+            <img alt="" src={background.image} style={{ opacity: background.opacity / 100, filter: `blur(${background.blur}px)` }} />
+          </div>}
           {active && workspaceOffer && <div className="workspace-restore" role="status">
             <span>Restaurar {workspaceOffer.tabs.length} {workspaceOffer.tabs.length === 1 ? "pestaña" : "pestañas"}</span>
             <button className="btn" onClick={() => void resolveWorkspace(active, workspaceOffer, true)}>Restaurar</button>
@@ -1573,7 +1586,7 @@ export default function App() {
                     <TableEditor {...tab.table} sessionId={tab.connection.sessionId}
                       onClose={() => closeProgram(tab)} onDirty={dirtyHandler(tab.id)}
                       onSql={(sql) => { void openSql(tab.connection!, sql); }}
-                      onData={() => queryData(tab.table!.object, true, false, tab.connection)} />
+                      onData={(edit) => queryData(tab.table!.object, edit, false, tab.connection)} />
                   ) : tab.sql ? (
                     <Suspense fallback={<p role="status">Cargando editor…</p>}>
                       {states[tab.sql.sessionId] === "Disconnected" && (
@@ -1831,6 +1844,8 @@ export default function App() {
       })()}
       {showTheme && (
         <ThemeDialog
+          background={background}
+          onBackground={setBackground}
           onClose={() => {
             setShowTheme(false);
             setThemeMode(activeTheme().mode);
