@@ -7,6 +7,83 @@ afterEach(() => vi.restoreAllMocks());
 
 const table = { name: "VENTAS", owner: "HR", object_type: "Table", status: "Valid", last_ddl_time: "" } as const;
 
+test("prepara clave e índice con controles de columnas", () => {
+  render(<TableEditor object={{ ...table, name: "" }} create sessionId="workspace" onData={vi.fn()} onClose={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText("Nombre de tabla"), { target: { value: "VENTAS" } });
+  fireEvent.click(screen.getByRole("tab", { name: "Columnas" }));
+  fireEvent.change(screen.getByLabelText("Nombre de columna 1"), { target: { value: "ID" } });
+  fireEvent.click(screen.getByRole("tab", { name: "Claves" }));
+  fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "PK_VENTAS" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "ID" }));
+  fireEvent.click(screen.getByRole("button", { name: "Agregar cambio" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Índices" }));
+  fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "IX_VENTAS" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "ID" }));
+  fireEvent.change(screen.getByLabelText("Orden de ID"), { target: { value: "DESC" } });
+  fireEvent.click(screen.getByRole("button", { name: "Agregar cambio" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Ver SQL" }));
+  const script = screen.getByText(/CREATE TABLE HR.VENTAS/);
+  expect(script).toHaveTextContent("ADD CONSTRAINT PK_VENTAS PRIMARY KEY (ID)");
+  expect(script).toHaveTextContent("CREATE INDEX HR.IX_VENTAS ON HR.VENTAS (ID DESC)");
+});
+
+test("prepara el tipo, el valor por defecto, una restricción y un permiso con el formulario", () => {
+  render(<TableEditor object={{ ...table, name: "" }} create sessionId="workspace" onData={vi.fn()} onClose={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText("Nombre de tabla"), { target: { value: "VENTAS" } });
+  fireEvent.click(screen.getByRole("tab", { name: "Columnas" }));
+  fireEvent.change(screen.getByLabelText("Nombre de columna 1"), { target: { value: "TOTAL" } });
+  fireEvent.change(screen.getByLabelText("Tipo de columna 1"), { target: { value: "NUMBER" } });
+  fireEvent.change(screen.getByLabelText("Precisión 1"), { target: { value: "10" } });
+  fireEvent.change(screen.getByLabelText("Escala 1"), { target: { value: "2" } });
+  fireEvent.change(screen.getByLabelText("Clase de valor por defecto 1"), { target: { value: "number" } });
+  fireEvent.click(screen.getByRole("tab", { name: "Restricciones" }));
+  fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "CK_TOTAL" } });
+  fireEvent.change(screen.getByLabelText("Columna"), { target: { value: "TOTAL" } });
+  fireEvent.change(screen.getByLabelText("Operador"), { target: { value: ">=" } });
+  fireEvent.change(screen.getByLabelText("Tipo de valor"), { target: { value: "number" } });
+  fireEvent.change(screen.getByLabelText("Valor"), { target: { value: "0" } });
+  fireEvent.click(screen.getByRole("button", { name: "Agregar cambio" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Privilegios" }));
+  fireEvent.change(screen.getByLabelText("Destinatario"), { target: { value: "LECTORES" } });
+  fireEvent.click(screen.getByRole("button", { name: "Agregar destinatario" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "SELECT para LECTORES" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Ver SQL" }));
+  const script = screen.getByText(/CREATE TABLE HR.VENTAS/);
+  expect(script).toHaveTextContent("TOTAL NUMBER(10,2) DEFAULT 0");
+  expect(script).toHaveTextContent("CHECK (TOTAL >= 0)");
+  expect(script).toHaveTextContent("GRANT SELECT ON HR.VENTAS TO LECTORES");
+});
+
+test("consulta columnas referenciadas y arma el trigger desde sus controles", async () => {
+  const describe = vi.spyOn(api, "describeColumns").mockResolvedValue([
+    { name: "ID", data_type: "NUMBER", nullable: false },
+  ]);
+  render(<TableEditor object={{ ...table, name: "" }} create sessionId="workspace" onData={vi.fn()} onClose={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText("Nombre de tabla"), { target: { value: "VENTAS" } });
+  fireEvent.click(screen.getByRole("tab", { name: "Columnas" }));
+  fireEvent.change(screen.getByLabelText("Nombre de columna 1"), { target: { value: "CLIENTE_ID" } });
+  fireEvent.click(screen.getByRole("tab", { name: "Claves" }));
+  fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "FK_CLIENTE" } });
+  fireEvent.change(screen.getByLabelText("Tipo de clave"), { target: { value: "FOREIGN KEY" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "CLIENTE_ID" }));
+  fireEvent.change(screen.getByLabelText("Tabla referenciada"), { target: { value: "CLIENTES" } });
+  fireEvent.click(screen.getByRole("button", { name: "Buscar columnas" }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: "ID" }));
+  fireEvent.change(screen.getByLabelText("Al borrar"), { target: { value: " ON DELETE CASCADE" } });
+  fireEvent.click(screen.getByRole("button", { name: "Agregar cambio" }));
+  expect(describe).toHaveBeenCalledWith("workspace", "HR", "CLIENTES");
+
+  fireEvent.click(screen.getByRole("tab", { name: "Triggers" }));
+  fireEvent.change(screen.getByLabelText("Nombre del trigger"), { target: { value: "TRG_VENTAS" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "INSERT" }));
+  fireEvent.change(screen.getByLabelText("Cuerpo PL/SQL"), { target: { value: "NULL;" } });
+  fireEvent.click(screen.getByRole("button", { name: "Agregar cambio" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Ver SQL" }));
+  const script = screen.getByText(/CREATE TABLE HR.VENTAS/);
+  expect(script).toHaveTextContent("FOREIGN KEY (CLIENTE_ID) REFERENCES HR.CLIENTES (ID) ON DELETE CASCADE");
+  expect(script).toHaveTextContent("CREATE OR REPLACE TRIGGER HR.TRG_VENTAS BEFORE INSERT ON HR.VENTAS FOR EACH ROW BEGIN NULL; END;");
+});
+
 test("muestra el DDL existente y ofrece ver datos en solo lectura", async () => {
   vi.spyOn(api, "tableMetadata").mockResolvedValue({ columns: [], rows: [] });
   vi.spyOn(api, "objectDdl").mockResolvedValue("CREATE TABLE HR.VENTAS (ID NUMBER);");

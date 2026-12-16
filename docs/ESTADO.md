@@ -4,6 +4,8 @@
 
 ## Resumen
 
+- Seguimiento de WAL-148 y WAL-149: fondo compartido por las ventanas internas y edición guiada de tablas con selectores, casillas y listas de columnas. [Comportamiento](behavior/editor-tablas.md).
+
 - WAL-148 y WAL-149 (GitHub #40 y #41): fondo local con vista previa, desenfoque y transparencia, acceso a GitHub en la barra superior, DDL de la tabla y consulta de filas desde el editor.
 
 - Seguimiento de WAL-145: creación y edición de tablas en pestañas de trabajo. Edición de columnas en la propia grilla y vista previa del DDL desde la misma pestaña. [Comportamiento](behavior/editor-tablas.md).

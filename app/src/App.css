@@ -1,4 +1,6 @@
 .shell {
+    position: relative;
+    isolation: isolate;
     height: 100%;
     display: flex;
     flex-direction: column;
@@ -48,17 +50,19 @@
     flex: 1;
     min-height: 0;
     display: flex;
-    position: relative;
-    isolation: isolate;
 }
-.has-workspace-background > .ob,
-.has-workspace-background .program-outline,
-.has-workspace-background .program-editor .cm-editor,
-.has-workspace-background .program-diff-editor .cm-mergeView {
-    background: color-mix(in srgb, var(--s0) 40%, transparent);
+.has-workspace-background {
+    --window-surface: color-mix(in srgb, var(--s0) 40%, transparent);
+    --window-panel: color-mix(in srgb, var(--s1) 65%, transparent);
 }
-.has-workspace-background :is(.program-editor, .program-diff-editor) .cm-gutters {
-    background: color-mix(in srgb, var(--s1) 65%, transparent);
+.shell.has-workspace-background :is(.ob, .program-outline, .program-editor .cm-editor,
+    .program-diff-editor .cm-mergeView, .table-editor, .sql-terminal, .sql-results, .startup) {
+    background: var(--window-surface);
+}
+.shell.has-workspace-background :is(.titlebar, .statusbar, .program-tabs, .program-toolbar, .sql-variables,
+    .sql-tabs, .sql-footer, .sql-row-alt, .sql-rownum, .program-problems, .program-pane-label,
+    .table-editor pre, .cm-gutters, [role="dialog"], dialog, .td-main, .login-form, .startup-card) {
+    background: var(--window-panel);
 }
 .workspace {
     flex: 1;
