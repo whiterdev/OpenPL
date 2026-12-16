@@ -52,6 +52,7 @@
     isolation: isolate;
 }
 .has-workspace-background > .ob,
+.has-workspace-background .program-outline,
 .has-workspace-background .program-editor .cm-editor,
 .has-workspace-background .program-diff-editor .cm-mergeView {
     background: color-mix(in srgb, var(--s0) 40%, transparent);

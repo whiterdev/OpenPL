@@ -12,6 +12,16 @@ export interface Release {
 
 export const changelog: Release[] = [
   {
+    version: "1.0.0-beta.30",
+    date: "2026-12-16",
+    changes: [
+      "El fondo personalizado también se ve detrás del panel Estructura.",
+    ],
+    tests: [
+      "Con una imagen de fondo activa, abrir un programa PL/SQL y comprobar que la imagen se vea detrás de Estructura.",
+    ],
+  },
+  {
     version: "1.0.0-beta.29",
     date: "2026-12-15",
     changes: [
