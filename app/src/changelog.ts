@@ -12,6 +12,19 @@ export interface Release {
 
 export const changelog: Release[] = [
   {
+    version: "1.0.0-beta.31",
+    date: "2026-12-16",
+    changes: [
+      "El fondo personalizado se extiende al editor de tablas y a las demás ventanas internas.",
+      "El formulario de tablas usa listas y casillas para definir columnas, claves, índices, permisos y triggers.",
+      "Las listas cargan los objetos del catálogo de Oracle. Al elegir una tabla referenciada, se cargan sus columnas.",
+    ],
+    tests: [
+      "Con una imagen de fondo activa, abrir el editor de tablas y comprobar el fondo al cambiar de pestaña.",
+      "Abrir una tabla con Editar, preparar una clave foránea con una tabla y columnas del catálogo y comprobar el DDL en Ver SQL.",
+    ],
+  },
+  {
     version: "1.0.0-beta.30",
     date: "2026-12-16",
     changes: [
