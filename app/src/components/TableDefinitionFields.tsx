@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { identifier, objectName } from "../sqlName";
 import { describeError } from "../types";
+import { CatalogSelect, useTableCatalog } from "./TableCatalogSelect";
 
 export const tablePrivileges = ["SELECT", "INSERT", "UPDATE", "DELETE", "REFERENCES", "ALTER", "INDEX", "READ", "DEBUG"];
 const events = ["INSERT", "UPDATE", "DELETE"];
@@ -15,16 +16,17 @@ const oracleTypes = [
 ];
 const lengths = new Map([["VARCHAR2", "100"], ["NVARCHAR2", "100"], ["CHAR", "1"], ["NCHAR", "1"], ["RAW", "16"]]);
 
-export function ColumnTypeFields({ value, number, disabled, onChange }: {
+export function ColumnTypeFields({ value, number, namedTypes, disabled, onChange }: {
   value: string;
   number: number;
+  namedTypes: string[];
   disabled?: boolean;
   onChange: (value: string) => void;
 }) {
   const parsed = /^([A-Z0-9 ]+?)(?:\((\*|\d+)(?:,\s*(-?\d+))?(?: (CHAR|BYTE))?\))?$/.exec(value);
   const kind = parsed?.[1];
   const known = kind && oracleTypes.includes(kind);
-  const [custom, setCustom] = useState(!known);
+  const [showCatalog, setShowCatalog] = useState(false);
   const first = parsed?.[2] ?? "";
   const scale = parsed?.[3] ?? "";
   const units = parsed?.[4] ?? "";
@@ -36,18 +38,19 @@ export function ColumnTypeFields({ value, number, disabled, onChange }: {
   }
   return <div className="table-type-fields">
     <select aria-label={`Tipo de columna ${number}`} disabled={disabled}
-      value={custom || !known ? "custom" : kind} onChange={(event) => {
+      onFocus={() => setShowCatalog(true)} onBlur={() => setShowCatalog(false)}
+      value={known ? kind : value} onChange={(event) => {
         const selected = event.target.value;
-        setCustom(selected === "custom");
-        if (selected !== "custom") {
-          const initial = lengths.get(selected);
-          onChange(initial ? `${selected}(${initial})` : selected);
-        }
+        const initial = lengths.get(selected);
+        onChange(initial ? `${selected}(${initial})` : selected);
       }}>
       {oracleTypes.map((type) => <option key={type}>{type}</option>)}
-      <option value="custom">Otro tipo</option>
+      {!known && (!showCatalog || !namedTypes.includes(value)) && <option value={value}>{value}</option>}
+      {showCatalog && namedTypes.length > 0 && <optgroup label="Tipos del catálogo">
+        {namedTypes.map((type) => <option key={type}>{type}</option>)}
+      </optgroup>}
     </select>
-    {custom || !known ? <input aria-label={`Tipo personalizado ${number}`} disabled={disabled} value={value} onChange={(event) => onChange(event.target.value)} /> : <>
+    {known && <>
       {(length || numeric) && <input type="number" min={1} value={first === "*" ? "" : first} disabled={disabled}
         aria-label={`${length ? "Longitud" : "Precisión"} ${number}`}
         onChange={(event) => parameters(event.target.value, scale, units)} />}
@@ -125,42 +128,38 @@ function useDefinition(definition: string, { value, onChange }: Pick<DefinitionP
   }, [definition, value, onChange]);
 }
 
-export function KeyFields({ columns, owner, sessionId, ...output }: DefinitionProps & { owner: string; sessionId: string }) {
+export function KeyFields({ columns, owner, table, sessionId, ...output }: DefinitionProps & { owner: string; table: string; sessionId: string }) {
   const [kind, setKind] = useState("PRIMARY KEY");
   const [selected, setSelected] = useState<string[]>([]);
   const [targetOwner, setTargetOwner] = useState(owner);
   const [targetTable, setTargetTable] = useState("");
-  const [targetColumns, setTargetColumns] = useState<string[]>([]);
+  const [lookup, setLookup] = useState<{ owner: string; table: string; columns: string[]; error?: string }>();
   const [reference, setReference] = useState<string[]>([]);
   const [onDelete, setOnDelete] = useState("");
   const [deferred, setDeferred] = useState("");
-  const [message, setMessage] = useState("");
-  const [loading, setLoading] = useState(false);
   const foreign = kind === "FOREIGN KEY";
+  const catalog = useTableCatalog(sessionId, "Table", foreign);
+  const owners = [...catalog.objects.map((entry) => entry.owner), owner].filter(Boolean);
+  const tables = catalog.objects.filter((entry) => entry.owner === targetOwner).map((entry) => entry.name);
+  if (targetOwner === owner && table) tables.push(table);
+  const selfReference = targetOwner === owner && targetTable === table;
+  const match = lookup?.owner === targetOwner && lookup?.table === targetTable ? lookup : undefined;
+  const targetColumns = selfReference ? columns : match?.columns ?? [];
   const valid = selected.length > 0 && selected.every((column) => columns.includes(column)) &&
-    (!foreign || (targetTable.trim() && reference.length === selected.length));
+    (!foreign || (targetTable && reference.length === selected.length && reference.every((column) => targetColumns.includes(column))));
   const qualified = targetOwner.trim() ? objectName(targetOwner.trim(), targetTable.trim()) : identifier(targetTable.trim());
   const referenceSql = foreign ? ` REFERENCES ${qualified} (${columnList(reference)})${onDelete}` : "";
   useDefinition(valid ? `${kind} (${columnList(selected)})${referenceSql}${deferred}` : "", output);
 
-  function resetReference() {
-    setTargetColumns([]);
-    setReference([]);
-    setMessage("");
-  }
-
-  async function loadColumns() {
-    setLoading(true);
-    resetReference();
-    try {
-      const result = await api.describeColumns(sessionId, targetOwner.trim(), targetTable.trim());
-      setTargetColumns(result.map((column) => column.name));
-    } catch (error) {
-      setMessage(describeError(error).message);
-    } finally {
-      setLoading(false);
-    }
-  }
+  useEffect(() => {
+    if (!foreign || !targetTable || selfReference) return;
+    let current = true;
+    void api.describeColumns(sessionId, targetOwner, targetTable).then(
+      (result) => { if (current) setLookup({ owner: targetOwner, table: targetTable, columns: result.map((column) => column.name) }); },
+      (error: unknown) => { if (current) setLookup({ owner: targetOwner, table: targetTable, columns: [], error: describeError(error).message }); },
+    );
+    return () => { current = false; };
+  }, [foreign, selfReference, sessionId, targetOwner, targetTable]);
 
   return <>
     <label>Tipo de clave<select value={kind} onChange={(event) => setKind(event.target.value)}>
@@ -168,12 +167,14 @@ export function KeyFields({ columns, owner, sessionId, ...output }: DefinitionPr
     </select></label>
     <ColumnChoices label="Columnas de la clave" columns={columns} selected={selected} onChange={setSelected} />
     {foreign && <>
-      <label>Esquema referenciado<input value={targetOwner} disabled={loading} onChange={(event) => { setTargetOwner(event.target.value); resetReference(); }} /></label>
-      <label>Tabla referenciada<input value={targetTable} disabled={loading} onChange={(event) => { setTargetTable(event.target.value); resetReference(); }} /></label>
-      <button type="button" className="btn" disabled={loading || !targetTable.trim()} onClick={() => void loadColumns()}>
-        {loading ? "Cargando…" : "Buscar columnas"}
-      </button>
-      {message && <span role="alert">{message}</span>}
+      <CatalogSelect label="Esquema referenciado" value={targetOwner} options={owners} loading={catalog.loading} onChange={(value) => {
+        setTargetOwner(value); setTargetTable(""); setReference([]); setLookup(undefined);
+      }} />
+      <CatalogSelect label="Tabla referenciada" value={targetTable} options={tables} loading={catalog.loading} disabled={!targetOwner}
+        onChange={(value) => { setTargetTable(value); setReference([]); setLookup(undefined); }} />
+      {catalog.error && <span role="alert">{catalog.error} <button type="button" className="btn" onClick={catalog.reload}>Reintentar</button></span>}
+      {targetTable && !selfReference && !match && <span role="status">Cargando columnas…</span>}
+      {match?.error && <span role="alert">{match.error}</span>}
       <ColumnChoices label="Columnas referenciadas" columns={targetColumns} selected={reference} onChange={setReference} />
       <label>Al borrar<select value={onDelete} onChange={(event) => setOnDelete(event.target.value)}>
         <option value="">Impedir</option><option value=" ON DELETE CASCADE">Borrar en cascada</option><option value=" ON DELETE SET NULL">Poner en NULL</option>
@@ -217,7 +218,10 @@ export function IndexFields({ columns, ...output }: DefinitionProps) {
   </>;
 }
 
-export function IndexOptions(output: Pick<DefinitionProps, "value" | "onChange">) {
+export function IndexOptions({ tablespaces, loading, ...output }: Pick<DefinitionProps, "value" | "onChange"> & {
+  tablespaces: string[];
+  loading: boolean;
+}) {
   const [tablespace, setTablespace] = useState("");
   const [logging, setLogging] = useState("");
   const [invisible, setInvisible] = useState(false);
@@ -227,7 +231,8 @@ export function IndexOptions(output: Pick<DefinitionProps, "value" | "onChange">
     invisible ? "INVISIBLE" : "",
   ].filter(Boolean).join(" "), output);
   return <>
-    <label>Tablespace del índice<input value={tablespace} onChange={(event) => setTablespace(event.target.value)} /></label>
+    <CatalogSelect label="Tablespace del índice" value={tablespace} options={tablespaces} loading={loading}
+      onChange={setTablespace} placeholder="Predeterminado" />
     <label>Registro del índice<select value={logging} onChange={(event) => setLogging(event.target.value)}>
       <option value="">Predeterminado</option><option value="LOGGING">Activado</option><option value="NOLOGGING">Desactivado</option>
     </select></label>

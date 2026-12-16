@@ -118,10 +118,14 @@ export interface TableColumnDraft {
 }
 
 export function catalogColumn(row: (string | null)[], id: number): TableColumnDraft {
-  const [name, type, length, precision, scale, nullable, expression, comment, virtual, invisible, onNull, identity, charUsed, dataLength] = row;
-  const formattedType = type === "NUMBER" && (precision || scale && scale !== "0")
+  const [name, type, length, precision, scale, nullable, expression, comment, virtual, invisible, onNull, identity, charUsed, dataLength, typeOwner] = row;
+  const units = type === "VARCHAR2" || type === "CHAR"
+    ? charUsed === "C" ? " CHAR" : charUsed === "B" ? " BYTE" : ""
+    : "";
+  const formattedType = typeOwner && type ? objectName(typeOwner, type)
+    : type === "NUMBER" && (precision || scale && scale !== "0")
     ? `NUMBER(${precision ?? "*"}${scale && scale !== "0" ? `,${scale}` : ""})`
-    : /^(N?VARCHAR2|N?CHAR)$/.test(type ?? "") && length ? `${type}(${length}${charUsed === "C" && !type?.startsWith("N") ? " CHAR" : ""})`
+    : /^(N?VARCHAR2|N?CHAR)$/.test(type ?? "") && length ? `${type}(${length}${units})`
     : type === "RAW" && dataLength ? `RAW(${dataLength})` : type ?? "";
   return { id, name: name ?? "", type: formattedType, nullable: nullable === "Y", expression: expression?.trim() ?? "", comment: comment ?? "",
     virtual: virtual === "YES", invisible: invisible === "YES", onNull: onNull === "YES", identity: identity === "YES" };

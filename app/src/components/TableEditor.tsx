@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { api, clipboard } from "../api";
-import { identifier } from "../sqlName";
+import { identifier, objectName } from "../sqlName";
 import { catalogColumn, columnDraftSql, invalidColumn, tableSections, tableStatement, type TableColumnDraft, type TableSection } from "../tableEditor";
 import { describeError, type ObjectInfo } from "../types";
 import { CheckFields, ColumnDefaultFields, ColumnTypeFields, IndexFields, IndexOptions, KeyFields, TriggerFields, tablePrivileges } from "./TableDefinitionFields";
+import { CatalogSelect, useTableCatalog } from "./TableCatalogSelect";
 import "./ObjectInspector.css";
 
 const tabs = ["Datos", ...Object.keys(tableSections) as TableSection[], "Ver SQL"] as const;
@@ -66,6 +67,12 @@ export function TableEditor({ object, create = false, sessionId, onData, onClose
   const [draft, setDraft] = useState<{ section: TableSection; index: number; fields: string[] }[]>([]);
   const [copyStatus, setCopyStatus] = useState("");
   const section = tab === "Datos" || tab === "Ver SQL" ? null : tab;
+  const userCatalog = useTableCatalog(sessionId, "User", section === "Privilegios" || create && section === "General");
+  const roleCatalog = useTableCatalog(sessionId, "Role", section === "Privilegios");
+  const spaceCatalog = useTableCatalog(sessionId, "Tablespace", section === "General" || section === "Índices" && index < 2);
+  const typeCatalog = useTableCatalog(sessionId, "Type", section === "Columnas");
+  const tablespaces = spaceCatalog.objects.filter((entry) => entry.status === "Valid").map((entry) => entry.name);
+  const namedTypes = [...new Set(typeCatalog.objects.map((entry) => objectName(entry.owner, entry.name)))];
   const operation = section ? tableSections[section].actions[index] : null;
   const toggle = section === "Claves" || section === "Restricciones" || section === "Triggers"
     ? enabledControls[section]
@@ -75,6 +82,8 @@ export function TableEditor({ object, create = false, sessionId, onData, onClose
   const columns = (rows ?? []).map((row) => row.name).filter(Boolean);
   const privilegeRows = section === "Privilegios" ? metadata?.rows ?? [] : [];
   const privilegeGrantees = [...new Set([...privilegeRows.map(([name]) => name ?? ""), ...grantees])].filter(Boolean);
+  const availableGrantees = ["PUBLIC", ...userCatalog.objects.map((entry) => entry.name), ...roleCatalog.objects.map((entry) => entry.name)]
+    .filter((entry) => !privilegeGrantees.includes(entry));
   const statement = section && target.name.trim() ? tableStatement(target, section, index, fields) : "";
   const storageChanges = ["PCTFREE", "INITRANS", "Tablespace"]
     .filter((key) => storage[key] && storage[key] !== originalStorage[key])
@@ -205,7 +214,9 @@ export function TableEditor({ object, create = false, sessionId, onData, onClose
         <button className="btn" onClick={() => onData(true)}>Editar filas</button>
       </>}
       {tab === "General" && <div className="table-editor-properties">
-        <label>Esquema<input value={owner} readOnly={!create} onChange={(event) => setOwner(event.target.value)} /></label>
+        {create ? <CatalogSelect label="Esquema" value={owner} options={userCatalog.objects.map((entry) => entry.name)}
+          loading={userCatalog.loading} onChange={setOwner} placeholder="Esquema actual" />
+          : <label>Esquema<input value={owner} readOnly /></label>}
         <label>Nombre de tabla<input value={name} onChange={(event) => setName(event.target.value)} /></label>
         <label>Comentario<textarea value={comment ?? originalComment} onChange={(event) => setComment(event.target.value)} disabled={!create && !metadata} /></label>
         <label><input type="checkbox" checked={isTemporary}
@@ -223,10 +234,13 @@ export function TableEditor({ object, create = false, sessionId, onData, onClose
           {originalCompression === "OTHER" && <option value="OTHER">{metadata?.rows[0]?.[9] ?? "Actual"}</option>}
           <option value="NOCOMPRESS">Sin compresión</option><option value="COMPRESS">Básica</option>
         </select></label>
-        {["Tablespace", "PCTFREE", "INITRANS"].map((key) => <label key={key}>{key}<input value={storage[key] ?? originalStorage[key] ?? ""}
-          inputMode={key === "Tablespace" ? "text" : "numeric"} disabled={isTemporary || !create && !metadata}
+        <CatalogSelect label="Tablespace" options={tablespaces} value={storage.Tablespace ?? originalStorage.Tablespace ?? ""}
+          loading={spaceCatalog.loading} disabled={isTemporary || !create && !metadata} placeholder="Predeterminado"
+          onChange={(value) => setStorage({ ...storage, Tablespace: value })} />
+        {["PCTFREE", "INITRANS"].map((key) => <label key={key}>{key}<input value={storage[key] ?? originalStorage[key] ?? ""}
+          inputMode="numeric" disabled={isTemporary || !create && !metadata}
           onChange={(event) => setStorage({ ...storage, [key]: event.target.value })} /></label>)}
-        {error && <p role="alert">{error}</p>}
+        {(error || userCatalog.error || spaceCatalog.error) && <p role="alert">{error || userCatalog.error || spaceCatalog.error}</p>}
       </div>}
       {tab === "Columnas" && (error ? <p role="alert">{error}</p> : rows === null ? <p role="status">Cargando…</p> : <>
         <div className="table-editor-grid"><table>
@@ -235,7 +249,8 @@ export function TableEditor({ object, create = false, sessionId, onData, onClose
             const existing = original.some((column) => column.id === row.id);
             return <tr key={row.id}>
             <td><input aria-label={`Nombre de columna ${i + 1}`} value={row.name} onChange={(event) => updateColumn(row.id, { name: event.target.value })} /></td>
-            <td><ColumnTypeFields number={i + 1} value={row.type} disabled={existing && (row.virtual || row.identity)} onChange={(type) => updateColumn(row.id, { type })} /></td>
+            <td><ColumnTypeFields number={i + 1} value={row.type} namedTypes={namedTypes}
+              disabled={existing && (row.virtual || row.identity)} onChange={(type) => updateColumn(row.id, { type })} /></td>
             <td><input type="checkbox" aria-label={`Virtual ${i + 1}`} checked={!!row.virtual} disabled={existing || row.identity} onChange={(event) => updateColumn(row.id, { virtual: event.target.checked, onNull: false, nullable: true })} /></td>
             <td><input type="checkbox" aria-label={`Admite NULL ${i + 1}`} checked={row.nullable && !row.identity && !row.onNull} disabled={row.identity || row.onNull || existing && row.virtual} onChange={(event) => updateColumn(row.id, { nullable: event.target.checked })} /></td>
             <td><ColumnDefaultFields number={i + 1} value={row.identity ? "" : row.expression} virtual={row.virtual} disabled={row.identity || existing && row.virtual}
@@ -250,6 +265,8 @@ export function TableEditor({ object, create = false, sessionId, onData, onClose
         </table></div>
         <button className="btn" onClick={() => setRows([...rows, newColumn(nextColumn.current++)])}>Agregar columna</button>
         {!create && rows !== original && <button className="btn" onClick={() => setRows(original)}>Restaurar columnas</button>}
+        {typeCatalog.loading && <span role="status">Cargando tipos del catálogo…</span>}
+        {typeCatalog.error && <p role="alert">{typeCatalog.error}</p>}
       </>)}
       {section === "Privilegios" && <>
         {error ? <p role="alert">{error}</p> : !create && !metadata ? <p role="status">Cargando…</p> : <>
@@ -285,9 +302,11 @@ export function TableEditor({ object, create = false, sessionId, onData, onClose
             setGrantees((current) => [...current, recipient]);
             setNewGrantee("");
           }}>
-            <label>Destinatario<input value={newGrantee} onChange={(event) => setNewGrantee(event.target.value)} /></label>
+            <CatalogSelect label="Destinatario" value={newGrantee} options={availableGrantees}
+              onChange={setNewGrantee} loading={userCatalog.loading || roleCatalog.loading} />
             <button className="btn" disabled={!newGrantee.trim() || privilegeGrantees.includes(newGrantee.trim())}>Agregar destinatario</button>
           </form>
+          {(userCatalog.error || roleCatalog.error) && <p role="alert">{userCatalog.error || roleCatalog.error}</p>}
         </>}
       </>}
       {section && section !== "Columnas" && section !== "General" && section !== "Privilegios" && operation && <>
@@ -348,18 +367,22 @@ export function TableEditor({ object, create = false, sessionId, onData, onClose
             const label = typeof field === "string" ? field : field.label;
             const control = { columns, value: fields[i] ?? "", onChange: (value: string) => updateField(i, value) };
             const key = `${section}-${index}-${i}-${formRevision}`;
-            if (section === "Claves" && index === 0 && i === 1) return <KeyFields key={key} {...control} owner={target.owner} sessionId={sessionId} />;
+            if (section === "Claves" && index === 0 && i === 1) return <KeyFields key={key} {...control} owner={target.owner} table={target.name} sessionId={sessionId} />;
             if (section === "Índices" && index < 2 && i === 1) return <IndexFields key={key} {...control} />;
-            if (section === "Índices" && index < 2 && i === 2) return <IndexOptions key={key} {...control} />;
+            if (section === "Índices" && index < 2 && i === 2) return <IndexOptions key={key} {...control}
+              tablespaces={tablespaces} loading={spaceCatalog.loading} />;
             if (section === "Restricciones" && index === 0 && i === 1) return <CheckFields key={key} {...control} />;
             if (section === "Triggers" && index === 0 && i === 0) return <TriggerFields key={key} {...control} owner={target.owner} table={target.name} />;
             const update = control.onChange;
             return <label key={label}>{label}{typeof field !== "string" && field.kind === "sql"
               ? <textarea value={fields[i] ?? ""} onChange={(event) => update(event.target.value)} rows={2} />
-              : <input value={fields[i] ?? ""} onChange={(event) => update(event.target.value)} />}</label>;
+              : <input value={fields[i] ?? ""}
+                readOnly={section === "Índices" && index >= 2 && i <= 1 || section !== "Índices" && index > 0 && (label === "Nombre" || label === "Esquema")}
+                onChange={(event) => update(event.target.value)} />}</label>;
           })}
           <button className="btn" disabled={!statement}>Agregar cambio</button>
           <span role="status">{copyStatus}</span>
+          {section === "Índices" && spaceCatalog.error && <span role="alert">{spaceCatalog.error}</span>}
         </form>
         {draft.some((item) => item.section === section) && <ul aria-label="Cambios de esta pestaña" className="table-editor-pending">
           {draft.map((item, position) => item.section === section && <li key={position}>

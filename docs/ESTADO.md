@@ -4,6 +4,8 @@
 
 ## Resumen
 
+- Formulario de tablas: los esquemas, tablas de referencia, columnas, tablespaces, tipos propios, usuarios y roles se eligen del catálogo de la sesión. Verificado con pruebas de interfaz y compilación local de Windows. Pendiente de validación interactiva con una sesión Oracle. [Comportamiento](behavior/editor-tablas.md).
+
 - Seguimiento de WAL-148 y WAL-149: fondo compartido por las ventanas internas y edición guiada de tablas con selectores, casillas y listas de columnas. [Comportamiento](behavior/editor-tablas.md).
 
 - WAL-148 y WAL-149 (GitHub #40 y #41): fondo local con vista previa, desenfoque y transparencia, acceso a GitHub en la barra superior, DDL de la tabla y consulta de filas desde el editor.

@@ -1,11 +1,42 @@
 ﻿import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "../api";
 import { TableEditor } from "./TableEditor";
 
 afterEach(() => vi.restoreAllMocks());
 
 const table = { name: "VENTAS", owner: "HR", object_type: "Table", status: "Valid", last_ddl_time: "" } as const;
+const catalogObject = (object_type: "User" | "Role" | "Tablespace" | "Type" | "Table", name: string, owner = "") =>
+  ({ ...table, object_type, name, owner });
+
+beforeEach(() => {
+  vi.spyOn(api, "listObjects").mockImplementation(async (_session, _scope, type) => {
+    if (type === "Table") return [catalogObject(type, "CLIENTES", "HR"), catalogObject(type, "PRODUCTOS", "STOCK")];
+    if (type === "User") return [catalogObject(type, "HR"), catalogObject(type, "STOCK")];
+    if (type === "Role") return [catalogObject(type, "LECTORES")];
+    if (type === "Tablespace") return [catalogObject(type, "DATOS_APP")];
+    if (type === "Type") return [catalogObject(type, "DIRECCION_T", "HR")];
+    return [];
+  });
+});
+
+test("elige esquema, tablespace y tipo desde el catálogo", async () => {
+  render(<TableEditor object={{ ...table, name: "" }} create sessionId="workspace" onData={vi.fn()} onClose={vi.fn()} />);
+  await screen.findByRole("option", { name: "DATOS_APP" });
+  fireEvent.change(screen.getByRole("combobox", { name: "Tablespace" }), { target: { value: "DATOS_APP" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Esquema" }), { target: { value: "STOCK" } });
+  fireEvent.change(screen.getByLabelText("Nombre de tabla"), { target: { value: "VENTAS" } });
+  fireEvent.click(screen.getByRole("tab", { name: "Columnas" }));
+  fireEvent.change(screen.getByLabelText("Nombre de columna 1"), { target: { value: "DIRECCION" } });
+  const type = screen.getByRole("combobox", { name: "Tipo de columna 1" });
+  fireEvent.focus(type);
+  await screen.findByRole("option", { name: "HR.DIRECCION_T" });
+  fireEvent.change(type, { target: { value: "HR.DIRECCION_T" } });
+  fireEvent.click(screen.getByRole("tab", { name: "Ver SQL" }));
+  const script = screen.getByText(/CREATE TABLE STOCK.VENTAS/);
+  expect(script).toHaveTextContent("DIRECCION HR.DIRECCION_T");
+  expect(script).toHaveTextContent("TABLESPACE DATOS_APP");
+});
 
 test("prepara clave e índice con controles de columnas", () => {
   render(<TableEditor object={{ ...table, name: "" }} create sessionId="workspace" onData={vi.fn()} onClose={vi.fn()} />);
@@ -27,7 +58,7 @@ test("prepara clave e índice con controles de columnas", () => {
   expect(script).toHaveTextContent("CREATE INDEX HR.IX_VENTAS ON HR.VENTAS (ID DESC)");
 });
 
-test("prepara el tipo, el valor por defecto, una restricción y un permiso con el formulario", () => {
+test("prepara el tipo, el valor por defecto, una restricción y un permiso con el formulario", async () => {
   render(<TableEditor object={{ ...table, name: "" }} create sessionId="workspace" onData={vi.fn()} onClose={vi.fn()} />);
   fireEvent.change(screen.getByLabelText("Nombre de tabla"), { target: { value: "VENTAS" } });
   fireEvent.click(screen.getByRole("tab", { name: "Columnas" }));
@@ -44,7 +75,8 @@ test("prepara el tipo, el valor por defecto, una restricción y un permiso con e
   fireEvent.change(screen.getByLabelText("Valor"), { target: { value: "0" } });
   fireEvent.click(screen.getByRole("button", { name: "Agregar cambio" }));
   fireEvent.click(screen.getByRole("tab", { name: "Privilegios" }));
-  fireEvent.change(screen.getByLabelText("Destinatario"), { target: { value: "LECTORES" } });
+  await screen.findByRole("option", { name: "LECTORES" });
+  fireEvent.change(screen.getByRole("combobox", { name: "Destinatario" }), { target: { value: "LECTORES" } });
   fireEvent.click(screen.getByRole("button", { name: "Agregar destinatario" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "SELECT para LECTORES" }));
   fireEvent.click(screen.getByRole("tab", { name: "Ver SQL" }));
@@ -66,8 +98,10 @@ test("consulta columnas referenciadas y arma el trigger desde sus controles", as
   fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "FK_CLIENTE" } });
   fireEvent.change(screen.getByLabelText("Tipo de clave"), { target: { value: "FOREIGN KEY" } });
   fireEvent.click(screen.getByRole("checkbox", { name: "CLIENTE_ID" }));
-  fireEvent.change(screen.getByLabelText("Tabla referenciada"), { target: { value: "CLIENTES" } });
-  fireEvent.click(screen.getByRole("button", { name: "Buscar columnas" }));
+  await screen.findByRole("option", { name: "CLIENTES" });
+  const tables = screen.getByRole("combobox", { name: "Tabla referenciada" });
+  expect(tables).not.toHaveTextContent("PRODUCTOS");
+  fireEvent.change(tables, { target: { value: "CLIENTES" } });
   fireEvent.click(await screen.findByRole("checkbox", { name: "ID" }));
   fireEvent.change(screen.getByLabelText("Al borrar"), { target: { value: " ON DELETE CASCADE" } });
   fireEvent.click(screen.getByRole("button", { name: "Agregar cambio" }));
