@@ -1,9 +1,15 @@
 ﻿import { describe, expect, it } from "vitest";
-import { tableSections, tableStatement } from "./tableEditor";
+import { catalogColumn, tableSections, tableStatement } from "./tableEditor";
 
 const table = { owner: "HR", name: "VENTAS" };
 
 describe("editor de tablas", () => {
+  it("conserva el propietario del tipo y las unidades de longitud del catálogo", () => {
+    expect(catalogColumn(["DIRECCION", "DIRECCION_T", null, null, null, "Y", null, null,
+      null, null, null, null, null, null, "HR"], 0).type).toBe("HR.DIRECCION_T");
+    expect(catalogColumn(["DESCRIPCION", "VARCHAR2", "40", null, null, "Y", null, null,
+      null, null, null, null, "B", "40"], 0).type).toBe("VARCHAR2(40 BYTE)");
+  });
   it("cubre todas las secciones de estructura", () => {
     expect(Object.keys(tableSections)).toEqual(["General", "Columnas", "Claves", "Restricciones", "Índices", "Privilegios", "Triggers"]);
   });

@@ -8,6 +8,7 @@ type Action = {
 };
 const action = (label: string, fields: Field[], statement: Action["statement"]): Action => ({ label, fields, statement });
 const sql = (label: string): Field => ({ label, kind: "sql" });
+const optionalSql = (label: string): Field => ({ label, kind: "sql", optional: true });
 const comment = { label: "Comentario", kind: "text", optional: true } as const;
 const grantee = { label: "Destinatario", kind: "public" } as const;
 const constraintActions = [
@@ -15,6 +16,8 @@ const constraintActions = [
   action("Deshabilitar", ["Nombre"], (table, _, name) => `ALTER TABLE ${table} DISABLE CONSTRAINT ${name}`),
   action("Renombrar", ["Nombre", "Nuevo nombre"], (table, _, name, next) => `ALTER TABLE ${table} RENAME CONSTRAINT ${name} TO ${next}`),
   action("Eliminar", ["Nombre"], (table, _, name) => `ALTER TABLE ${table} DROP CONSTRAINT ${name}`),
+  action("Validar", ["Nombre"], (table, _, name) => `ALTER TABLE ${table} ENABLE VALIDATE CONSTRAINT ${name}`),
+  action("Habilitar sin validar", ["Nombre"], (table, _, name) => `ALTER TABLE ${table} ENABLE NOVALIDATE CONSTRAINT ${name}`),
 ];
 export const tableSections = {
   General: {
@@ -52,11 +55,15 @@ export const tableSections = {
   },
   Índices: {
     actions: [
-      action("Agregar", ["Nombre", sql("Columnas o expresiones SQL")], (table, owner, name, columns) => `CREATE INDEX ${owner}.${name} ON ${table} (${columns})`),
-      action("Agregar único", ["Nombre", sql("Columnas o expresiones SQL")], (table, owner, name, columns) => `CREATE UNIQUE INDEX ${owner}.${name} ON ${table} (${columns})`),
+      action("Agregar", ["Nombre", sql("Columnas"), optionalSql("Propiedades")], (table, owner, name, columns, options) =>
+        `CREATE INDEX ${owner ? `${owner}.` : ""}${name} ON ${table} (${columns})${options ? ` ${options}` : ""}`),
+      action("Agregar único", ["Nombre", sql("Columnas"), optionalSql("Propiedades")], (table, owner, name, columns, options) =>
+        `CREATE UNIQUE INDEX ${owner ? `${owner}.` : ""}${name} ON ${table} (${columns})${options ? ` ${options}` : ""}`),
       action("Renombrar", ["Nombre", "Esquema", "Nuevo nombre"], (_, __, name, schema, next) => `ALTER INDEX ${schema}.${name} RENAME TO ${next}`),
       action("Reconstruir", ["Nombre", "Esquema"], (_, __, name, schema) => `ALTER INDEX ${schema}.${name} REBUILD`),
       action("Eliminar", ["Nombre", "Esquema"], (_, __, name, schema) => `DROP INDEX ${schema}.${name}`),
+      action("Mostrar índice", ["Nombre", "Esquema"], (_, __, name, schema) => `ALTER INDEX ${schema}.${name} VISIBLE`),
+      action("Ocultar índice", ["Nombre", "Esquema"], (_, __, name, schema) => `ALTER INDEX ${schema}.${name} INVISIBLE`),
     ],
   },
   Privilegios: {
@@ -93,7 +100,7 @@ export function tableStatement(table: { owner: string; name: string }, section: 
       default: normalized.push(identifier(value)); break;
     }
   }
-  const statement = operation.statement(table.owner ? objectName(table.owner, table.name) : identifier(table.name), identifier(table.owner), ...normalized);
+  const statement = operation.statement(table.owner ? objectName(table.owner, table.name) : identifier(table.name), table.owner ? identifier(table.owner) : "", ...normalized);
   return /[;/]$/.test(statement) ? statement : `${statement};`;
 }
 
@@ -111,18 +118,30 @@ export interface TableColumnDraft {
 }
 
 export function catalogColumn(row: (string | null)[], id: number): TableColumnDraft {
-  const [name, type, length, precision, scale, nullable, expression, comment, virtual, invisible, onNull, identity, charUsed] = row;
-  const formattedType = type === "NUMBER" && (precision || scale && scale !== "0")
+  const [name, type, length, precision, scale, nullable, expression, comment, virtual, invisible, onNull, identity, charUsed, dataLength, typeOwner] = row;
+  const units = type === "VARCHAR2" || type === "CHAR"
+    ? charUsed === "C" ? " CHAR" : charUsed === "B" ? " BYTE" : ""
+    : "";
+  const formattedType = typeOwner && type ? objectName(typeOwner, type)
+    : type === "NUMBER" && (precision || scale && scale !== "0")
     ? `NUMBER(${precision ?? "*"}${scale && scale !== "0" ? `,${scale}` : ""})`
-    : /^(N?VARCHAR2|N?CHAR)$/.test(type ?? "") && length ? `${type}(${length}${charUsed === "C" && !type?.startsWith("N") ? " CHAR" : ""})` : type ?? "";
+    : /^(N?VARCHAR2|N?CHAR)$/.test(type ?? "") && length ? `${type}(${length}${units})`
+    : type === "RAW" && dataLength ? `RAW(${dataLength})` : type ?? "";
   return { id, name: name ?? "", type: formattedType, nullable: nullable === "Y", expression: expression?.trim() ?? "", comment: comment ?? "",
     virtual: virtual === "YES", invisible: invisible === "YES", onNull: onNull === "YES", identity: identity === "YES" };
 }
 
 export const invalidColumn = (row: TableColumnDraft) =>
-  !row.name.trim() || !row.type.trim() || !!(row.virtual || row.onNull && !row.identity) && !row.expression.trim();
+  !row.name.trim() || !row.type.trim() || /^(?:N?VARCHAR2|RAW)(?:\(0(?: CHAR| BYTE)?\))?$/i.test(row.type.trim()) ||
+  !!(row.virtual || row.onNull && !row.identity) && !row.expression.trim();
 
-export function columnDraftSql(table: { owner: string; name: string }, rows: TableColumnDraft[], original: TableColumnDraft[], create: boolean) {
+export function columnDraftSql(
+  table: { owner: string; name: string },
+  rows: TableColumnDraft[],
+  original: TableColumnDraft[],
+  create: boolean,
+  options: { temporary?: boolean; properties?: string[] } = {},
+) {
   const target = table.owner ? objectName(table.owner, table.name) : identifier(table.name);
   const alter = `ALTER TABLE ${target}`;
   const definition = (row: TableColumnDraft) => {
@@ -137,7 +156,9 @@ export function columnDraftSql(table: { owner: string; name: string }, rows: Tab
   const names = new Set(rows.map((row) => row.name));
   if (!table.name.trim() || rows.some(invalidColumn) || names.size !== rows.length || create && !rows.length) return [];
   if (rows.some((row) => original.some((before) => before.id !== row.id && before.name === row.name))) return [];
-  const statements = create ? [`CREATE TABLE ${target} (\n  ${rows.map(definition).join(",\n  ")}\n);`] : [];
+  const start = options.temporary ? "CREATE GLOBAL TEMPORARY TABLE" : "CREATE TABLE";
+  const properties = options.properties?.length ? `\n${options.properties.join("\n")}` : "";
+  const statements = create ? [`${start} ${target} (\n  ${rows.map(definition).join(",\n  ")}\n)${properties};`] : [];
   for (const row of rows) {
     const before = original.find((column) => column.id === row.id);
     const name = identifier(row.name);

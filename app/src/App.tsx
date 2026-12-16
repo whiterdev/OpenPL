@@ -1315,19 +1315,26 @@ export default function App() {
     { label: "Ayuda", items: [run("changelog"), run("checkUpdates")] },
   ];
 
+  const shellClass = background.image ? "shell has-workspace-background" : "shell";
+  const backgroundLayer = background.image && <div className="workspace-background" aria-hidden>
+    <img alt="" src={background.image} style={{ opacity: background.opacity / 100, filter: `blur(${background.blur}px)` }} />
+  </div>;
+
   if (!client)
-    return (
+    return <div className={shellClass}>
+      {backgroundLayer}
       <StartupCheck
         onReady={(i) => {
           setClient(i);
           setShowLogin(true);
         }}
       />
-    );
+    </div>;
 
   return (
     <ZoomContext.Provider value={zoom}>
-    <div className="shell">
+    <div className={shellClass}>
+      {backgroundLayer}
       <header className="titlebar">
         <Logo size={18} />
         <MenuBar menus={menus} onOpen={closeNewMenu} />
@@ -1459,10 +1466,7 @@ export default function App() {
       </header>
 
       {showPalette && <CommandPalette actions={actions} onClose={() => setShowPalette(false)} />}
-      <div className={background.image ? "body has-workspace-background" : "body"}>
-        {background.image && <div className="workspace-background" aria-hidden>
-          <img alt="" src={background.image} style={{ opacity: background.opacity / 100, filter: `blur(${background.blur}px)` }} />
-        </div>}
+      <div className="body">
         {active && explorerVisible && (
           <ObjectBrowser
             key={active.sessionId}
