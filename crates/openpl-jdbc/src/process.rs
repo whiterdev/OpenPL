@@ -9,6 +9,20 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
 type Reply = Result<Value, BridgeError>;
+
+/// Create a Java command without opening a console on Windows.
+pub fn java_command(java: &Path) -> Command {
+    let command = Command::new(java);
+    #[cfg(windows)]
+    let command = {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let mut command = command;
+        command.creation_flags(CREATE_NO_WINDOW);
+        command
+    };
+    command
+}
 #[derive(Default)]
 struct Requests {
     waiters: HashMap<u64, mpsc::Sender<Reply>>,
@@ -26,7 +40,7 @@ pub struct JdbcProcess {
 
 impl JdbcProcess {
     pub fn spawn(java: &Path, bridge_jar: &Path) -> Result<Self, BridgeError> {
-        let mut child = Command::new(java)
+        let mut child = java_command(java)
             .arg("-jar")
             // The Java launcher cannot load JAR classes through a Windows verbatim path.
             .arg(dunce::simplified(bridge_jar))

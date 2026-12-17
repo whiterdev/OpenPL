@@ -13,7 +13,7 @@ pub struct JdbcInfo {
 pub fn jdbc_info() -> JdbcInfo {
     match crate::driver::runtime_paths() {
         Ok((java, bridge)) => {
-            let java_ready = std::process::Command::new(&java)
+            let java_ready = openpl_jdbc::java_command(&java)
                 .arg("-version")
                 .output()
                 .is_ok_and(|result| result.status.success());
@@ -46,7 +46,7 @@ pub fn jdbc_info() -> JdbcInfo {
 
 pub fn check_runtime() -> Result<(), DbError> {
     let (java, bridge) = crate::driver::runtime_paths()?;
-    if !std::process::Command::new(&java)
+    if !openpl_jdbc::java_command(&java)
         .arg("-version")
         .output()
         .is_ok_and(|result| result.status.success())
