@@ -35,6 +35,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Pattern;
 import oracle.jdbc.OracleConnection;
 import oracle.jdbc.OracleTypes;
 import oracle.jdbc.OraclePreparedStatement;
@@ -45,6 +46,9 @@ public final class Main {
   private static final int DEFAULT_PAGE_SIZE = 50;
   private static final int DEFAULT_ROW_PREFETCH = 50;
   private static final int STATEMENT_CACHE_SIZE = 32;
+  private static final Pattern CREATE_TRIGGER = Pattern.compile(
+      "(?is)\\A(?:\\s+|--[^\\r\\n]*|/\\*.*?\\*/)*"
+          + "CREATE\\s+(?:OR\\s+REPLACE\\s+)?(?:(?:NON)?EDITIONABLE\\s+)?TRIGGER\\b");
   private static final int LOB_PREVIEW_CHARS = 4_096;
   private static final int MAX_LOB_CHARS = 1_000_000;
   private static final Map<String, Integer> OUTPUT_TYPES =
@@ -193,7 +197,11 @@ public final class Main {
 
   private ObjectNode execute(JsonNode args) throws SQLException {
     ensureConnection();
-    SqlBinds.Parsed parsed = SqlBinds.parse(args.path("sql").asText());
+    String source = args.path("sql").asText();
+    if (CREATE_TRIGGER.matcher(source).lookingAt()) {
+      return executeTriggerDdl(source);
+    }
+    SqlBinds.Parsed parsed = SqlBinds.parse(source);
     JsonNode outputBinds = args.path("outputs");
     Set<String> outputNames = new HashSet<>();
     if (outputBinds.isArray()) {
@@ -245,6 +253,18 @@ public final class Main {
       if (!statement.isClosed() && !containsStatement(statement)) {
         statement.close();
       }
+    }
+  }
+
+  private ObjectNode executeTriggerDdl(String source) throws SQLException {
+    // Correlation names such as :NEW and :OLD belong to the trigger body.
+    try (Statement statement = connection.createStatement()) {
+      activeStatement = statement;
+      statement.setEscapeProcessing(false);
+      statement.execute(source);
+      return JSON.createObjectNode().put("hasRows", false).put("updateCount", 0);
+    } finally {
+      activeStatement = null;
     }
   }
 

@@ -70,6 +70,35 @@ class JdbcPerformanceTest {
   }
 
   @Test
+  void executeSendsTriggerSourceUnchangedUsingPlainStatement() throws Exception {
+    String source = """
+        /* compile */
+        CREATE OR REPLACE EDITIONABLE TRIGGER demo_trigger
+        BEFORE UPDATE ON sample_table FOR EACH ROW
+        BEGIN
+          :NEW.amount := :OLD.amount + 1;
+        END;
+        """;
+    AtomicInteger executed = new AtomicInteger();
+    Statement ddl = proxy(Statement.class, (instance, method, args) -> {
+      if (method.getName().equals("execute")) {
+        assertEquals(source, args[0]);
+        executed.incrementAndGet();
+      }
+      return defaultValue(method.getReturnType());
+    });
+    Main main = new Main();
+    setConnection(main, proxy(Connection.class, (instance, method, args) -> switch (method.getName()) {
+      case "createStatement" -> ddl;
+      case "prepareStatement", "prepareCall" -> throw new AssertionError("Trigger prepared as bind SQL");
+      default -> defaultValue(method.getReturnType());
+    }));
+
+    invoke(main, "execute", new Class<?>[] {JsonNode.class}, JSON.createObjectNode().put("sql", source));
+    assertEquals(1, executed.get());
+  }
+
+  @Test
   void commitDoesNotQueryTransactionStateTwice() throws Exception {
     AtomicInteger extraStateQueries = new AtomicInteger();
     Main main = new Main();

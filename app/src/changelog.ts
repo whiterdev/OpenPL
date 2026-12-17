@@ -12,6 +12,12 @@ export interface Release {
 
 export const changelog: Release[] = [
   {
+    version: "1.0.0-beta.37",
+    date: "2026-12-17",
+    changes: ["Al compilar triggers, JDBC conserva :OLD, :NEW y el cuerpo del borrador."],
+    tests: ["En una base de prueba habilitada, compilar un trigger de fila con :OLD y :NEW y revisar sus diagn\u00f3sticos."],
+  },
+  {
     version: "1.0.0-beta.36",
     date: "2026-12-17",
     changes: ["El puente JDBC y la comprobaci\u00f3n de Java ya no abren una consola en Windows."],

@@ -4,6 +4,8 @@
 
 ## Resumen
 
+- Corrección local del puente JDBC: `CREATE TRIGGER` y `CREATE OR REPLACE TRIGGER` se envían sin reescribir el cuerpo. Una prueba JDBC simulada comprueba que se conservan `:OLD`, `:NEW` y los espacios del borrador.
+
 - Corrección local para Windows: las sesiones JDBC y el chequeo del runtime ejecutan Java sin abrir una consola.
 
 - Corrección local para Windows: el puente normaliza las rutas extendidas antes de pasar el JAR a Java. El fallo de carga de `org.openpl.bridge.Main` de la beta 34 se reprodujo con el JAR instalado y la prueba del transporte confirmó la corrección sin conectarse a Oracle.
