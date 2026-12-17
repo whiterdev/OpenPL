@@ -71,10 +71,22 @@ function slashLine(source: string, lineStart: number): number {
 }
 
 function firstWords(source: string, i: number) {
-  return source
-    .slice(i, i + 120)
-    .toUpperCase()
-    .replace(/\s+/g, " ");
+  const result: string[] = [];
+  const word = /[\w$#]+/y;
+  while (result.length < 7 && i < source.length) {
+    if (/\s/.test(source[i])) {
+      i += 1;
+    } else if (source.startsWith("--", i) || source.startsWith("/*", i)) {
+      i = skipOpaque(source, i);
+    } else {
+      word.lastIndex = i;
+      const match = word.exec(source);
+      if (!match) break;
+      result.push(match[0].toUpperCase());
+      i = word.lastIndex;
+    }
+  }
+  return result.join(" ");
 }
 
 function isPlsqlStart(head: string) {
@@ -132,9 +144,15 @@ export function splitScript(source: string): ScriptStatement[] {
     }
 
     const plsql = isPlsqlStart(head);
-    const container = /^CREATE (?:OR REPLACE )?(?:(?:NON)?EDITIONABLE )?(?:PACKAGE\b|TYPE BODY\b)/.test(head);
+    let inlineRoutine = /^WITH (?:FUNCTION|PROCEDURE)\b/.test(head);
+    let container = /^CREATE (?:OR REPLACE )?(?:(?:NON)?EDITIONABLE )?(?:PACKAGE\b|TYPE BODY\b)/.test(head);
     const words = /[\w$#]+/y;
-    let depth = 0;
+    const storedRoutine = /^CREATE (?:OR REPLACE )?(?:(?:NON)?EDITIONABLE )?(?:FUNCTION|PROCEDURE)\b/.test(head);
+    const trigger = /^CREATE (?:OR REPLACE )?(?:(?:NON)?EDITIONABLE )?TRIGGER\b/.test(head);
+    let outerRoutineHeader = storedRoutine;
+    let localHeader = false;
+    let localRoutines = 0;
+    const blocks: ("BEGIN" | "CASE")[] = [];
     let endOfBlock = false;
     let j = start;
     let end = source.length;
@@ -153,12 +171,13 @@ export function splitScript(source: string): ScriptStatement[] {
           break;
         }
       }
-      if (!plsql && source[j] === ";") {
+      if (!plsql && !inlineRoutine && source[j] === ";") {
         end = j;
         next = j + 1;
         break;
       }
-      if (plsql) {
+      if (plsql || inlineRoutine) {
+        if (source[j] === ";") localHeader = false;
         if (source[j] === ";" && endOfBlock) {
           end = next = j + 1;
           break;
@@ -168,7 +187,22 @@ export function splitScript(source: string): ScriptStatement[] {
         if (token) {
           j = words.lastIndex;
           if (endOfBlock) continue;
-          if (token === "BEGIN" || token === "CASE") depth += 1;
+          if (inlineRoutine && blocks.length === 0 && localRoutines === 0 && token === "SELECT") {
+            inlineRoutine = false;
+            continue;
+          }
+          if (trigger && blocks.length === 0 && token === "COMPOUND" &&
+              /^TRIGGER\b/.test(firstWords(source, j))) container = true;
+          if (blocks.length === 0 && !container) {
+            if (token === "FUNCTION" || token === "PROCEDURE") {
+              localHeader = !outerRoutineHeader;
+            } else if (token === "AS" || token === "IS") {
+              if (localHeader) localRoutines += 1;
+              outerRoutineHeader = false;
+              localHeader = false;
+            }
+          }
+          if (token === "BEGIN" || token === "CASE") blocks.push(token);
           if (token === "END") {
             let following = j;
             while (following < source.length) {
@@ -181,8 +215,10 @@ export function splitScript(source: string): ScriptStatement[] {
             const suffix = words.exec(source)?.[0]?.toUpperCase();
             if (suffix === "IF" || suffix === "LOOP" || suffix === "CASE") j = words.lastIndex;
             if (suffix !== "IF" && suffix !== "LOOP") {
-              depth -= 1;
-              endOfBlock = depth <= (container ? -1 : 0);
+              const closed = blocks.pop();
+              if (closed === "CASE") continue;
+              if (blocks.length === 0 && closed === "BEGIN" && localRoutines > 0) localRoutines -= 1;
+              else endOfBlock = !inlineRoutine && blocks.length === 0 && (!container || closed === undefined);
             }
           }
           continue;

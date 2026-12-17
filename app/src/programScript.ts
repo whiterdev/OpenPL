@@ -1,3 +1,4 @@
+import { skipOpaque } from "./sqlScript";
 import type { ObjectInfo } from "./types";
 
 export type CompilationTarget = Pick<ObjectInfo, "owner" | "name">;
@@ -36,9 +37,29 @@ function qualify(source: string, kind: string, target: CompilationTarget) {
     .replace(/\r\n?/g, "\n")
     .trimEnd()
     .replace(/\n[ \t]*\/$/, "");
-  if (/^[ \t]*\/[ \t]*$/m.test(text))
-    throw new Error("Hay más de un bloque en el borrador.");
-  const match = header.exec(text);
+  const slash = /^[ \t]*\/[ \t]*$/my;
+  let headerText = text;
+  const comments: { from: number; to: number }[] = [];
+  for (let i = 0; i < text.length;) {
+    slash.lastIndex = i;
+    if (slash.test(text)) throw new Error("Hay m\u00e1s de un bloque en el borrador.");
+    const end = skipOpaque(text, i);
+    if (end > i && (text.startsWith("--", i) || text.startsWith("/*", i))) {
+      comments.push({ from: i, to: end });
+    }
+    i = end > i ? end : i + 1;
+  }
+  if (comments.length) {
+    const pieces: string[] = [];
+    let from = 0;
+    for (const comment of comments) {
+      pieces.push(text.slice(from, comment.from), text.slice(comment.from, comment.to).replace(/[^\r\n]/g, " "));
+      from = comment.to;
+    }
+    pieces.push(text.slice(from));
+    headerText = pieces.join("");
+  }
+  const match = header.exec(headerText);
   if (!match) throw new Error("Encabezado CREATE OR REPLACE inválido.");
 
   const [, prefix, declaredKind, first, second] = match;
@@ -55,5 +76,5 @@ function qualify(source: string, kind: string, target: CompilationTarget) {
   }
 
   const qualified = `${quoted(owner)}.${quoted(name)}`;
-  return { statement: `${prefix.trimStart()}${qualified}${remainder}`, qualified };
+  return { statement: `${text.slice(0, prefix.length).trimStart()}${qualified}${remainder}`, qualified };
 }

@@ -73,7 +73,7 @@ class JdbcPerformanceTest {
   void executeSendsTriggerSourceUnchangedUsingPlainStatement() throws Exception {
     String source = """
         /* compile */
-        CREATE OR REPLACE EDITIONABLE TRIGGER demo_trigger
+        CREATE OR REPLACE /* comment */ EDITIONABLE TRIGGER demo_trigger
         BEFORE UPDATE ON sample_table FOR EACH ROW
         BEGIN
           :NEW.amount := :OLD.amount + 1;
@@ -96,6 +96,27 @@ class JdbcPerformanceTest {
 
     invoke(main, "execute", new Class<?>[] {JsonNode.class}, JSON.createObjectNode().put("sql", source));
     assertEquals(1, executed.get());
+  }
+
+  @Test
+  void executeBindsAllCaseVariants() throws Exception {
+    AtomicInteger bound = new AtomicInteger();
+    PreparedStatement sql = proxy(PreparedStatement.class, (instance, method, args) -> {
+      if (method.getName().equals("setString")) {
+        assertEquals(bound.incrementAndGet(), args[0]);
+        assertEquals("demo", args[1]);
+      }
+      return defaultValue(method.getReturnType());
+    });
+    Main main = new Main();
+    setConnection(main, proxy(Connection.class, (instance, method, args) -> switch (method.getName()) {
+      case "prepareStatement" -> sql;
+      default -> defaultValue(method.getReturnType());
+    }));
+    invoke(main, "execute", new Class<?>[] {JsonNode.class}, JSON.readTree("""
+        {"sql":"BEGIN demo(:value, :VALUE); END;","binds":{"value":{"value":"demo"}}}
+        """));
+    assertEquals(2, bound.get());
   }
 
   @Test
