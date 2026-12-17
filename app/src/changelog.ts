@@ -12,6 +12,12 @@ export interface Release {
 
 export const changelog: Release[] = [
   {
+    version: "1.0.0-beta.32",
+    date: "2026-12-17",
+    changes: ["La grilla SQL y el formulario de filas muestran y aceptan fechas como DD/MM/YYYY, con hora cuando corresponde."],
+    tests: ["Ejecutar SELECT SYSDATE, SYSTIMESTAMP FROM DUAL y abrir Formulario para comprobar el formato de fecha."],
+  },
+  {
     version: "1.0.0-beta.31",
     date: "2026-12-16",
     changes: [

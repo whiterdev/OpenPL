@@ -23,6 +23,27 @@ function grid(queryKey = 1, onSelect = vi.fn()) {
 
 const header = () => screen.getAllByRole("row")[0] as HTMLElement;
 
+test("muestra fechas locales y conserva la precisión de los timestamps al editarlos", () => {
+  const onEdit = vi.fn();
+  const temporal = [
+    { name: "FECHA", type_name: "DATE", numeric: false, lob: false },
+    { name: "HORA", type_name: "TIMESTAMP(9) WITH TIME ZONE", numeric: false, lob: false },
+    columns[1],
+  ];
+  render(<ResultGrid queryKey={1} columns={temporal}
+    rows={[["2026-12-17 00:00:00", "2026-12-17 14:15:16.000000001 -03:00", "2026-12-17"]]}
+    status={[]} isModified={() => false} editable={[true, true, true]} selected={null}
+    onSelect={vi.fn()} onEdit={onEdit} fetching={false} fetchError={null} />);
+  expect(screen.getByRole("gridcell", { name: "FECHA 17/12/2026" })).toBeInTheDocument();
+  expect(screen.getByRole("gridcell", { name: "NOMBRE 2026-12-17" })).toBeInTheDocument();
+  fireEvent.doubleClick(screen.getByRole("gridcell", { name: "HORA 17/12/2026 14:15:16.000000001 -03:00" }));
+  const input = screen.getByRole("textbox", { name: "Editar HORA" });
+  expect(input).toHaveValue("17/12/2026 14:15:16.000000001 -03:00");
+  fireEvent.change(input, { target: { value: "18/12/2026 14:15:16.000000001 -03:00" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(onEdit).toHaveBeenCalledWith({ row: 0, col: 1 }, "2026-12-18 14:15:16.000000001 -03:00");
+});
+
 test("Ctrl+A en la grilla selecciona las filas cargadas", () => {
   const onSelect = vi.fn();
   render(grid(1, onSelect));

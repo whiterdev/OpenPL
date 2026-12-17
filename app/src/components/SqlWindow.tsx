@@ -26,6 +26,7 @@ import {
 import { editableQuery, ROWID_COLUMN } from "../sqlEdit";
 import { appliedRows, buildChanges, emptyPending, pendingCount, pendingDiscardMessage, type Cell, type Pending } from "../gridEdits";
 import { copyGridCells, withBom } from "../gridSelection";
+import { displayGridDate, isTemporalColumn, parseGridDate } from "../gridDate";
 import { ResultGrid, type CellPosition, type RowStatus } from "./ResultGrid";
 import { resultTitle, splitScript, statementAt, type ScriptStatement } from "../sqlScript";
 import { applySubstitutions, assignedBinds, findVariables } from "../sqlBinds";
@@ -124,6 +125,19 @@ function withinCursorLimit(results: ResultTab[]) {
     : result);
 }
 const CANCELLED = "ORA-01013";
+
+function RowDateInput({ value, type, readOnly, disabled, onChange }: {
+  value: Cell; type: string; readOnly: boolean; disabled: boolean; onChange: (value: Cell) => void;
+}) {
+  const [draft, setDraft] = useState<string>();
+  return <input value={draft ?? displayGridDate(value, type) ?? ""}
+    placeholder={value === null ? "NULL" : undefined} readOnly={readOnly} disabled={disabled}
+    onChange={(event) => {
+      const text = event.target.value;
+      setDraft(text);
+      onChange(text || null);
+    }} onBlur={() => setDraft(undefined)} />;
+}
 
 function ConfirmExecution({ complete }: { complete: (approved: boolean) => void }) {
   const id = useId();
@@ -759,8 +773,9 @@ export function SqlWindow({
     }
   }
 
-  function editCell({ row, col }: CellPosition, value: Cell) {
+  function editCell({ row, col }: CellPosition, input: Cell) {
     if (!grid) return;
+    const value = parseGridDate(input, grid.columns[col + 1].type_name);
     setConflicts(null);
     setPending((p) => {
       if (row >= grid.rows.length) {
@@ -1342,9 +1357,12 @@ export function SqlWindow({
                         const value = displayRows[formRow][col];
                         const editable = Boolean(editSession?.names[col]) && !column.lob && status[formRow] !== "delete";
                         return <label key={col}>{column.name}
+                          {isTemporalColumn(column.type_name) ? <RowDateInput key={`${grid.cursor}:${formRow}`} value={value} type={column.type_name}
+                            readOnly={!editable} disabled={applying || fetching}
+                            onChange={(input) => editCell({ row: formRow, col }, input)} /> :
                           <input value={value ?? ""} placeholder={value === null ? "NULL" : undefined} readOnly={!editable}
                             disabled={applying || fetching}
-                            onChange={(event) => editCell({ row: formRow, col }, event.target.value || null)} />
+                            onChange={(event) => editCell({ row: formRow, col }, event.target.value || null)} />}
                         </label>;
                       })}
                     </>}
