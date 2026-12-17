@@ -2,6 +2,8 @@
 
 Observación previa por uso normal: [observaciones-referencia.md](observaciones-referencia.md#ventana-sql-y-grilla).
 
+- **Fechas:** la grilla SQL y el formulario de filas muestran `DD/MM/YYYY` para `DATE` a medianoche y agregan `HH:mm:ss` cuando hay hora. `TIMESTAMP` conserva la hora, las fracciones y el desplazamiento de zona horaria cuando están presentes. Se puede escribir o pegar ese formato al editar. La sesión Oracle y los valores exportados conservan sus formatos existentes.
+
 - **Nueva ventana SQL** (Ctrl N o **Nuevo → Ventana SQL**) necesita una conexión activa. Abre una sesión propia con los mismos datos de la conexión: su transacción y su cancelación no afectan al explorador ni a otras ventanas. La pestaña muestra el color del entorno. Al abrirla o volver a su pestaña, el cursor queda en el editor. Ctrl A fuera de un campo de texto o de la grilla selecciona el texto del editor activo, no la interfaz.
 - **Consultas generadas:** Consultar datos, Editar datos, Copiar nombre con esquema y los borradores de DDL escriben los nombres sin comillas salvo que hagan falta (minúsculas, espacios, palabras reservadas). Consultar datos y Editar datos omiten el esquema si la tabla es del usuario conectado: `SELECT t.* FROM ACL_ANA_CARGA t`.
 - **Mayúsculas** (Ctrl Shift U) y **Minúsculas** (Ctrl Alt U), también en **Editar**, cambian la selección; sin selección, la palabra bajo el cursor. Funcionan en la ventana SQL y en los programas.

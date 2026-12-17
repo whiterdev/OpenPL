@@ -4,6 +4,8 @@
 
 ## Resumen
 
+- WAL-150 (GitHub #46, beta 32): fechas en formato día/mes/año en la grilla SQL y el formulario de filas. La edición conserva el formato interno de Oracle. [Comportamiento](behavior/sql.md).
+
 - Formulario de tablas: los esquemas, tablas de referencia, columnas, tablespaces, tipos propios, usuarios y roles se eligen del catálogo de la sesión. Verificado con pruebas de interfaz y compilación local de Windows. Pendiente de validación interactiva con una sesión Oracle. [Comportamiento](behavior/editor-tablas.md).
 
 - Seguimiento de WAL-148 y WAL-149: fondo compartido por las ventanas internas y edición guiada de tablas con selectores, casillas y listas de columnas. [Comportamiento](behavior/editor-tablas.md).

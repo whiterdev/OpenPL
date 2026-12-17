@@ -1014,6 +1014,40 @@ describe("una pestaña por resultado", () => {
   });
 });
 
+test("el formulario de filas acepta fechas locales y envía el valor canónico", async () => {
+  const dateColumn = { name: "FECHA", type_name: "DATE", numeric: false, lob: false };
+  const target = { owner: "HR", name: "CLIENTES", columns: [
+    { name: "FECHA", data_type: "DATE", nullable: true, editable: true },
+  ] };
+  const original = "2026-12-17 00:00:00";
+  vi.spyOn(api, "sqlExecute")
+    .mockResolvedValueOnce({
+      result: { kind: "Query", cursor: 1, columns: [dateColumn], page: { rows: [[original]], more: false } },
+      elapsed_ms: 1, output: [], transaction: false,
+    })
+    .mockResolvedValueOnce({
+      result: { kind: "Query", cursor: 2,
+        columns: [{ name: ROWID_COLUMN, type_name: "ROWID", numeric: false, lob: false }, dateColumn],
+        page: { rows: [["AAA1", original]], more: false } },
+      elapsed_ms: 1, output: [], transaction: false,
+    });
+  vi.spyOn(api, "sqlEditTarget").mockResolvedValue(target);
+  const apply = vi.spyOn(api, "sqlApply").mockResolvedValue({
+    kind: "Applied", updated: 1, deleted: 0, inserted: [], transaction: true,
+  });
+  const { ref } = setup("select fecha from clientes");
+  await act(async () => ref.current!.execute!());
+  await act(async () => ref.current!.editData!());
+  fireEvent.click(screen.getByRole("button", { name: /Formulario/ }));
+  const input = screen.getByLabelText("FECHA");
+  expect(input).toHaveValue("17/12/2026");
+  fireEvent.change(input, { target: { value: "18/12/2026 14:15:16" } });
+  fireEvent.blur(input);
+  await act(async () => ref.current!.applyChanges!());
+  expect(apply).toHaveBeenCalledWith("w1", target, [{ kind: "Update", rowid: "AAA1",
+    original: { FECHA: original }, values: { FECHA: "2026-12-18 14:15:16" } }]);
+});
+
 test("cambiar de pestaña con ediciones pendientes pide confirmar", async () => {
   const target = {
     owner: "HR", name: "CLIENTES",

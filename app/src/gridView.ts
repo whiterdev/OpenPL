@@ -1,5 +1,6 @@
 import type { Cell } from "./gridEdits";
 import type { SqlColumn } from "./types";
+import { displayGridDate } from "./gridDate";
 
 export interface GridSort { column: number; direction: "asc" | "desc" }
 
@@ -14,7 +15,11 @@ export function viewIndexes(rows: readonly (readonly Cell[])[], columns: readonl
     .map(([column, value]) => [Number(column), value.toLocaleLowerCase()] as const);
   const visible: number[] = [];
   rows.forEach((row, index) => {
-    if (filters.every(([column, value]) => row[column]?.toLocaleLowerCase().includes(value))) visible.push(index);
+    if (filters.every(([column, value]) => {
+      const cell = row[column];
+      return cell?.toLocaleLowerCase().includes(value) ||
+        (cell != null && columns[column] && displayGridDate(cell, columns[column].type_name)?.includes(value));
+    })) visible.push(index);
   });
   const sort = view.sort;
   if (!sort) return visible;

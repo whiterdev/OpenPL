@@ -9,6 +9,7 @@ import { copyAsInsert, copyGridCells, gridTotal, parseTsv, type GridTotal } from
 import { clipboard } from "../api";
 import { inSelection, moveCell, selectedCells, selectRange, type GridSelection } from "../gridNav";
 import { viewIndexes, type GridSort } from "../gridView";
+import { displayGridDate, parseGridDate } from "../gridDate";
 import { ContextMenu } from "./ContextMenu";
 import { CellViewer } from "./CellViewer";
 
@@ -117,7 +118,7 @@ export function ResultGrid(props: Props) {
   const startEdit = (p: CellPosition, initial?: string) => {
     if (!canEdit(p)) return;
     editClosed.current = false;
-    setEditing({ position: p, value: initial ?? rows[p.row][p.col] ?? "" });
+    setEditing({ position: p, value: initial ?? displayGridDate(rows[p.row][p.col], columns[p.col].type_name) ?? "" });
   };
   const closeEditor = () => {
     editClosed.current = true;
@@ -127,7 +128,12 @@ export function ResultGrid(props: Props) {
   const commit = () => {
     if (!editing || editClosed.current) return;
     closeEditor();
-    onEdit(editing.position, editing.value === "" ? null : editing.value);
+    const { row, col } = editing.position;
+    const original = rows[row][col];
+    const type = columns[col].type_name;
+    const value = editing.value === (displayGridDate(original, type) ?? "")
+      ? original : parseGridDate(editing.value || null, type);
+    onEdit(editing.position, value);
   };
   const move = (row: number, col: number) => {
     onSelect({ row: Math.max(0, Math.min(rows.length - 1, row)), col: Math.max(0, Math.min(columns.length - 1, col)) });
@@ -327,7 +333,7 @@ export function ResultGrid(props: Props) {
                   </button>
                 </div>
                 {columns.map((column, col) => {
-                  const value = rows[row][col];
+                  const value = displayGridDate(rows[row][col], column.type_name);
                   const isSelected = inSelection(selected, row, col);
                   const activeCell = selected?.row === row && selected.col === col;
                   const isEditing = editing?.position.row === row && editing.position.col === col;
