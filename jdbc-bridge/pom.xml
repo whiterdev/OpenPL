@@ -5,7 +5,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>org.openpl</groupId>
   <artifactId>openpl-jdbc-bridge</artifactId>
-  <version>1.0.0-beta.35</version>
+  <version>1.0.0-beta.36</version>
   <name>OpenPL JDBC Thin bridge</name>
   <description>Local JSON-lines bridge from OpenPL to Oracle JDBC Thin</description>
   <properties>

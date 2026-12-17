@@ -170,7 +170,6 @@ impl<C: Connector> Session<C> {
         let (otx, orx) = oneshot::channel();
         let guard = BusyGuard::enter(&self.active_jobs);
         self.send(Box::new(move |conn: &mut Option<C::Conn>| {
-            let _busy = guard;
             let r = match conn.as_ref() {
                 Some(c) => f(c),
                 None => Err(DbError::from_code(
@@ -178,6 +177,8 @@ impl<C: Connector> Session<C> {
                     "ORA-03114: not connected",
                 )),
             };
+            // Publish the result only after the session is no longer busy.
+            drop(guard);
             let _ = otx.send(r);
         }))?;
         match orx.await.map_err(|_| CoreError::Disconnected)? {

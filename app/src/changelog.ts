@@ -12,6 +12,12 @@ export interface Release {
 
 export const changelog: Release[] = [
   {
+    version: "1.0.0-beta.36",
+    date: "2026-12-17",
+    changes: ["El puente JDBC y la comprobaci\u00f3n de Java ya no abren una consola en Windows."],
+    tests: ["Abrir OpenPL y conectar a Oracle. La sesi\u00f3n debe abrirse sin una ventana de Java."],
+  },
+  {
     version: "1.0.0-beta.35",
     date: "2026-12-17",
     changes: ["Corrige el inicio del puente JDBC en instalaciones de Windows con rutas extendidas."],
