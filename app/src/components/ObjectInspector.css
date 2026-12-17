@@ -36,9 +36,17 @@
 .table-editor :is(input, select, textarea) { color: var(--text); background: var(--s0); border: 1px solid var(--field-line); min-height: 24px; }
 .table-editor :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .table-editor :is(form, .table-editor-properties) { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
-.table-editor-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
-.table-editor-pending { display: grid; gap: 4px; padding: 0; list-style: none; }
-.table-editor-pending li { display: flex; align-items: center; gap: 8px; }
+.table-editor tbody th { position: static; overflow-wrap: anywhere; }
+.table-editor .table-cell-button { max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.table-editor .table-row-actions, .table-editor .table-cell-fields, .table-editor .table-cell-dialog footer {
+  display: flex; flex-wrap: wrap; align-items: end; gap: 8px;
+}
+.table-editor .table-cell-dialog footer { justify-content: end; margin-top: 12px; }
+.table-editor .table-cell-dialog textarea { width: min(36rem, 75vw); }
+.table-editor .table-column-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.table-editor .table-column-picker fieldset { display: flex; flex-direction: column; flex-wrap: nowrap; }
+.table-editor .table-draft-row small { color: var(--muted); }
+.table-editor label.table-index-option { display: inline-flex; margin-inline-start: 8px; align-items: center; }
 .table-type-fields { display: flex; align-items: center; gap: 4px; }
 .table-editor .table-type-fields input[type="number"] { width: 6ch; min-width: 6ch; }
 .table-definition-choices { display: flex; flex-wrap: wrap; gap: 4px 12px; max-width: 34rem; max-height: 12rem; overflow: auto; border: 1px solid var(--field-line); }

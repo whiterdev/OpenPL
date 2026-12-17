@@ -12,6 +12,18 @@ export interface Release {
 
 export const changelog: Release[] = [
   {
+    version: "1.0.0-beta.33",
+    date: "2026-12-17",
+    changes: [
+      "Las claves, restricciones, índices, privilegios y triggers se manejan desde sus filas en el editor de tablas.",
+      "Las claves foráneas ofrecen las claves primarias y únicas de la tabla referenciada, con sus columnas en orden.",
+    ],
+    tests: [
+      "Abrir una tabla con Editar, ir a Claves, elegir columnas desde su celda y revisar el borrador en Ver SQL.",
+      "En Restricciones abrir la condición del CHECK desde su celda y cancelar para conservarla.",
+    ],
+  },
+  {
     version: "1.0.0-beta.32",
     date: "2026-12-17",
     changes: ["La grilla SQL y el formulario de filas muestran y aceptan fechas como DD/MM/YYYY, con hora cuando corresponde."],

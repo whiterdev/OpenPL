@@ -4,6 +4,8 @@
 
 ## Resumen
 
+- Beta 33 reorganiza la edición de claves, restricciones, índices, privilegios y triggers por filas. Los selectores y diálogos salen de la celda correspondiente. [Comportamiento](behavior/editor-tablas.md).
+
 - WAL-150 (GitHub #46, beta 32): fechas en formato día/mes/año en la grilla SQL y el formulario de filas. La edición conserva el formato interno de Oracle. [Comportamiento](behavior/sql.md).
 
 - Formulario de tablas: los esquemas, tablas de referencia, columnas, tablespaces, tipos propios, usuarios y roles se eligen del catálogo de la sesión. Verificado con pruebas de interfaz y compilación local de Windows. Pendiente de validación interactiva con una sesión Oracle. [Comportamiento](behavior/editor-tablas.md).

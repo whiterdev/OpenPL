@@ -9,6 +9,65 @@ const table = { name: "VENTAS", owner: "HR", object_type: "Table", status: "Vali
 const catalogObject = (object_type: "User" | "Role" | "Tablespace" | "Type" | "Table", name: string, owner = "") =>
   ({ ...table, object_type, name, owner });
 
+test("agrupa claves compuestas y ubica el alta en la grilla", async () => {
+  vi.spyOn(api, "tableMetadata").mockImplementation(async (_session, _owner, _name, section) => ({
+    columns: [], rows: section === "Claves"
+      ? [["PK_VENTAS", "P", "ID", "ENABLED"], ["PK_VENTAS", "P", "SUCURSAL", "ENABLED"]] : [],
+  }));
+  render(<TableEditor object={table} sessionId="workspace" onData={vi.fn()} onClose={vi.fn()} />);
+  expect(await screen.findByRole("tab", { name: "Claves" })).toBeVisible();
+  fireEvent.click(screen.getByRole("tab", { name: "Claves" }));
+  expect(await screen.findByRole("row", { name: /PK_VENTAS.*ID, SUCURSAL/ })).toBeVisible();
+  expect(screen.getByRole("table", { name: "Claves" })).toContainElement(screen.getByRole("textbox", { name: "Nombre" }));
+  expect(screen.getByRole("table", { name: "Claves" })).toContainElement(screen.getByRole("button", { name: "Columnas de la clave" }));
+});
+
+test("edita una clave y la condición de un CHECK desde su propia fila", async () => {
+  vi.spyOn(api, "tableMetadata").mockImplementation(async (_session, _owner, _name, section) => ({
+    columns: [], rows: section === "Claves"
+      ? [["PK_VENTAS", "P", "ID", "ENABLED", null, null, null, null, null, "NOT DEFERRABLE", "IMMEDIATE", "VALIDATED"]]
+      : section === "Restricciones" ? [["CK_TOTAL", "ENABLED", "ID > 0", "DEFERRABLE", "DEFERRED", "VALIDATED"]]
+      : [["ID", "NUMBER", null, null, null, "N"], ["SUCURSAL", "NUMBER", null, null, null, "N"]],
+  }));
+  vi.spyOn(api, "objectDdl").mockResolvedValue("CREATE TABLE HR.VENTAS (ID NUMBER);");
+  render(<TableEditor object={table} sessionId="workspace" onData={vi.fn()} onClose={vi.fn()} />);
+  await screen.findByLabelText("Nombre de columna 1");
+  fireEvent.click(screen.getByRole("tab", { name: "Claves" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Editar clave PK_VENTAS" }));
+  const keyRow = screen.getByRole("row", { name: "Editar clave PK_VENTAS" });
+  expect(keyRow.querySelector("button[aria-label='Columnas de la clave']")).toHaveTextContent("ID");
+  expect(screen.getByRole("button", { name: "Preparar cambio" })).toBeDisabled();
+  fireEvent.change(screen.getAllByRole("combobox", { name: "Tipo de clave" })[0], { target: { value: "UNIQUE" } });
+  fireEvent.click(screen.getByRole("button", { name: "Preparar cambio" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Restricciones" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Condición de CK_TOTAL" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Condición" }), { target: { value: "ID >= 0" } });
+  fireEvent.click(screen.getByRole("button", { name: "Aceptar" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Ver SQL" }));
+  const script = screen.getByText(/DROP CONSTRAINT PK_VENTAS/, { selector: "pre" });
+  expect(script).toHaveTextContent("ADD CONSTRAINT PK_VENTAS UNIQUE (ID)");
+  expect(script).toHaveTextContent("ADD CONSTRAINT CK_TOTAL CHECK (ID >= 0) DEFERRABLE INITIALLY DEFERRED ENABLE VALIDATE");
+});
+
+test("prepara el registro de un índice y un permiso delegable desde sus celdas", async () => {
+  vi.spyOn(api, "tableMetadata").mockImplementation(async (_session, _owner, _name, section) => ({
+    columns: [], rows: section === "Índices"
+      ? [["IX_VENTAS", "HR", "NONUNIQUE", "NORMAL", "ID", "ASC", "VALID", "VISIBLE", "NO", "DATOS_APP"]]
+      : section === "Columnas" ? [["ID", "NUMBER", null, null, null, "N"]] : [],
+  }));
+  vi.spyOn(api, "objectDdl").mockResolvedValue("CREATE TABLE HR.VENTAS (ID NUMBER);");
+  render(<TableEditor object={table} sessionId="workspace" onData={vi.fn()} onClose={vi.fn()} />);
+  fireEvent.click(screen.getByRole("tab", { name: "Índices" }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Registro para IX_VENTAS" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Privilegios" }));
+  await screen.findByRole("option", { name: "STOCK" });
+  fireEvent.change(screen.getByRole("combobox", { name: "Destinatario" }), { target: { value: "STOCK" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "SELECT para STOCK" }), { target: { value: "grantable" } });
+  fireEvent.click(screen.getByRole("tab", { name: "Ver SQL" }));
+  const script = screen.getByText(/ALTER INDEX HR.IX_VENTAS LOGGING/, { selector: "pre" });
+  expect(script).toHaveTextContent("GRANT SELECT ON HR.VENTAS TO STOCK WITH GRANT OPTION");
+});
+
 beforeEach(() => {
   vi.spyOn(api, "listObjects").mockImplementation(async (_session, _scope, type) => {
     if (type === "Table") return [catalogObject(type, "CLIENTES", "HR"), catalogObject(type, "PRODUCTOS", "STOCK")];
@@ -45,12 +104,16 @@ test("prepara clave e índice con controles de columnas", () => {
   fireEvent.change(screen.getByLabelText("Nombre de columna 1"), { target: { value: "ID" } });
   fireEvent.click(screen.getByRole("tab", { name: "Claves" }));
   fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "PK_VENTAS" } });
+  fireEvent.click(screen.getByRole("button", { name: "Columnas de la clave" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "ID" }));
+  fireEvent.click(screen.getByRole("button", { name: "Aceptar" }));
   fireEvent.click(screen.getByRole("button", { name: "Agregar cambio" }));
   fireEvent.click(screen.getByRole("tab", { name: "Índices" }));
   fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "IX_VENTAS" } });
+  fireEvent.click(screen.getByRole("button", { name: "Columnas del índice" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "ID" }));
   fireEvent.change(screen.getByLabelText("Orden de ID"), { target: { value: "DESC" } });
+  fireEvent.click(screen.getByRole("button", { name: "Aceptar" }));
   fireEvent.click(screen.getByRole("button", { name: "Agregar cambio" }));
   fireEvent.click(screen.getByRole("tab", { name: "Ver SQL" }));
   const script = screen.getByText(/CREATE TABLE HR.VENTAS/);
@@ -69,16 +132,17 @@ test("prepara el tipo, el valor por defecto, una restricción y un permiso con e
   fireEvent.change(screen.getByLabelText("Clase de valor por defecto 1"), { target: { value: "number" } });
   fireEvent.click(screen.getByRole("tab", { name: "Restricciones" }));
   fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "CK_TOTAL" } });
+  fireEvent.click(screen.getByRole("button", { name: "Condición" }));
   fireEvent.change(screen.getByLabelText("Columna"), { target: { value: "TOTAL" } });
   fireEvent.change(screen.getByLabelText("Operador"), { target: { value: ">=" } });
   fireEvent.change(screen.getByLabelText("Tipo de valor"), { target: { value: "number" } });
   fireEvent.change(screen.getByLabelText("Valor"), { target: { value: "0" } });
+  fireEvent.click(screen.getByRole("button", { name: "Aceptar" }));
   fireEvent.click(screen.getByRole("button", { name: "Agregar cambio" }));
   fireEvent.click(screen.getByRole("tab", { name: "Privilegios" }));
   await screen.findByRole("option", { name: "LECTORES" });
   fireEvent.change(screen.getByRole("combobox", { name: "Destinatario" }), { target: { value: "LECTORES" } });
-  fireEvent.click(screen.getByRole("button", { name: "Agregar destinatario" }));
-  fireEvent.click(screen.getByRole("checkbox", { name: "SELECT para LECTORES" }));
+  fireEvent.change(screen.getByRole("combobox", { name: "SELECT para LECTORES" }), { target: { value: "yes" } });
   fireEvent.click(screen.getByRole("tab", { name: "Ver SQL" }));
   const script = screen.getByText(/CREATE TABLE HR.VENTAS/);
   expect(script).toHaveTextContent("TOTAL NUMBER(10,2) DEFAULT 0");
@@ -87,9 +151,9 @@ test("prepara el tipo, el valor por defecto, una restricción y un permiso con e
 });
 
 test("consulta columnas referenciadas y arma el trigger desde sus controles", async () => {
-  const describe = vi.spyOn(api, "describeColumns").mockResolvedValue([
-    { name: "ID", data_type: "NUMBER", nullable: false },
-  ]);
+  const describe = vi.spyOn(api, "tableMetadata").mockResolvedValue({ columns: [], rows: [
+    ["PK_CLIENTES", "P", "ID"], ["FK_CLIENTES", "R", "OTRO_ID"],
+  ] });
   render(<TableEditor object={{ ...table, name: "" }} create sessionId="workspace" onData={vi.fn()} onClose={vi.fn()} />);
   fireEvent.change(screen.getByLabelText("Nombre de tabla"), { target: { value: "VENTAS" } });
   fireEvent.click(screen.getByRole("tab", { name: "Columnas" }));
@@ -97,20 +161,26 @@ test("consulta columnas referenciadas y arma el trigger desde sus controles", as
   fireEvent.click(screen.getByRole("tab", { name: "Claves" }));
   fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "FK_CLIENTE" } });
   fireEvent.change(screen.getByLabelText("Tipo de clave"), { target: { value: "FOREIGN KEY" } });
+  fireEvent.click(screen.getByRole("button", { name: "Columnas de la clave" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "CLIENTE_ID" }));
+  fireEvent.click(screen.getByRole("button", { name: "Aceptar" }));
   await screen.findByRole("option", { name: "CLIENTES" });
   const tables = screen.getByRole("combobox", { name: "Tabla referenciada" });
   expect(tables).not.toHaveTextContent("PRODUCTOS");
   fireEvent.change(tables, { target: { value: "CLIENTES" } });
-  fireEvent.click(await screen.findByRole("checkbox", { name: "ID" }));
+  await screen.findByRole("option", { name: "ID · PK_CLIENTES" });
+  expect(screen.queryByRole("option", { name: /OTRO_ID/ })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole("combobox", { name: "Columnas referenciadas" }), { target: { value: "PK_CLIENTES" } });
   fireEvent.change(screen.getByLabelText("Al borrar"), { target: { value: " ON DELETE CASCADE" } });
   fireEvent.click(screen.getByRole("button", { name: "Agregar cambio" }));
-  expect(describe).toHaveBeenCalledWith("workspace", "HR", "CLIENTES");
+  expect(describe).toHaveBeenCalledWith("workspace", "HR", "CLIENTES", "Claves");
 
   fireEvent.click(screen.getByRole("tab", { name: "Triggers" }));
+  fireEvent.click(screen.getByRole("button", { name: "Definir trigger" }));
   fireEvent.change(screen.getByLabelText("Nombre del trigger"), { target: { value: "TRG_VENTAS" } });
   fireEvent.click(screen.getByRole("checkbox", { name: "INSERT" }));
   fireEvent.change(screen.getByLabelText("Cuerpo PL/SQL"), { target: { value: "NULL;" } });
+  fireEvent.click(screen.getByRole("button", { name: "Aceptar" }));
   fireEvent.click(screen.getByRole("button", { name: "Agregar cambio" }));
   fireEvent.click(screen.getByRole("tab", { name: "Ver SQL" }));
   const script = screen.getByText(/CREATE TABLE HR.VENTAS/);
