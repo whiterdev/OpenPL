@@ -45,12 +45,16 @@ export const tableSections = {
     actions: [
       action("Agregar", ["Nombre", sql("Definición de clave SQL")], (table, _, name, definition) => `ALTER TABLE ${table} ADD CONSTRAINT ${name} ${definition}`),
       ...constraintActions,
+      action("Editar clave", ["Nombre", sql("Definición de clave SQL")], (table, _, name, definition) =>
+        `ALTER TABLE ${table} DROP CONSTRAINT ${name};\nALTER TABLE ${table} ADD CONSTRAINT ${name} ${definition}`),
     ],
   },
   Restricciones: {
     actions: [
       action("Agregar CHECK", ["Nombre", sql("Condición SQL")], (table, _, name, condition) => `ALTER TABLE ${table} ADD CONSTRAINT ${name} CHECK (${condition})`),
       ...constraintActions,
+      action("Editar condición", ["Nombre", sql("Condición SQL"), optionalSql("Estado")], (table, _, name, condition, state) =>
+        `ALTER TABLE ${table} DROP CONSTRAINT ${name};\nALTER TABLE ${table} ADD CONSTRAINT ${name} CHECK (${condition})${state ? ` ${state}` : ""}`),
     ],
   },
   Índices: {
@@ -64,12 +68,17 @@ export const tableSections = {
       action("Eliminar", ["Nombre", "Esquema"], (_, __, name, schema) => `DROP INDEX ${schema}.${name}`),
       action("Mostrar índice", ["Nombre", "Esquema"], (_, __, name, schema) => `ALTER INDEX ${schema}.${name} VISIBLE`),
       action("Ocultar índice", ["Nombre", "Esquema"], (_, __, name, schema) => `ALTER INDEX ${schema}.${name} INVISIBLE`),
+      action("Activar registro", ["Nombre", "Esquema"], (_, __, name, schema) => `ALTER INDEX ${schema}.${name} LOGGING`),
+      action("Desactivar registro", ["Nombre", "Esquema"], (_, __, name, schema) => `ALTER INDEX ${schema}.${name} NOLOGGING`),
     ],
   },
   Privilegios: {
     actions: [
       action("Otorgar", [grantee, sql("Privilegio SQL")], (table, _, name, privilege) => `GRANT ${privilege} ON ${table} TO ${name}`),
       action("Revocar", [grantee, sql("Privilegio SQL")], (table, _, name, privilege) => `REVOKE ${privilege} ON ${table} FROM ${name}`),
+      action("Otorgar con delegación", [grantee, sql("Privilegio SQL")], (table, _, name, privilege) => `GRANT ${privilege} ON ${table} TO ${name} WITH GRANT OPTION`),
+      action("Quitar delegación", [grantee, sql("Privilegio SQL")], (table, _, name, privilege) =>
+        `REVOKE ${privilege} ON ${table} FROM ${name};\nGRANT ${privilege} ON ${table} TO ${name}`),
     ],
   },
   Triggers: {

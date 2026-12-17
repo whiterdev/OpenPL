@@ -3,6 +3,7 @@ import { api } from "../api";
 import { identifier, objectName } from "../sqlName";
 import { describeError } from "../types";
 import { CatalogSelect, useTableCatalog } from "./TableCatalogSelect";
+import { TableCellDialog } from "./TableCellDialog";
 
 export const tablePrivileges = ["SELECT", "INSERT", "UPDATE", "DELETE", "REFERENCES", "ALTER", "INDEX", "READ", "DEBUG"];
 const events = ["INSERT", "UPDATE", "DELETE"];
@@ -122,21 +123,60 @@ interface DefinitionProps {
   onChange: (value: string) => void;
 }
 
+function ColumnPicker({ label, columns, value, onChange }: {
+  label: string; columns: string[]; value: string[]; onChange: (value: string[]) => void;
+}) {
+  return <TableCellDialog label={label} summary={value.join(", ")} disabled={!columns.length}>
+    {(close) => <ColumnSelection label={label} columns={columns} value={value} onChange={onChange} close={close} />}
+  </TableCellDialog>;
+}
+
+function ColumnSelection({ label, columns, value, onChange, close }: {
+  label: string; columns: string[]; value: string[]; onChange: (value: string[]) => void; close: () => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  return <>
+    <div className="table-column-picker">
+      <ColumnChoices label="Disponibles" columns={columns.filter((column) => !draft.includes(column))} selected={[]}
+        onChange={(selected) => setDraft([...draft, ...selected])} />
+      <ColumnChoices label={label} columns={draft} selected={draft} onChange={setDraft} />
+    </div>
+    <footer><button type="button" className="btn" onClick={close}>Cancelar</button>
+      <button type="button" className="btn primary" onClick={() => { onChange(draft); close(); }}>Aceptar</button></footer>
+  </>;
+}
+
 function useDefinition(definition: string, { value, onChange }: Pick<DefinitionProps, "value" | "onChange">) {
   useEffect(() => {
     if (definition !== value) onChange(definition);
   }, [definition, value, onChange]);
 }
 
-export function KeyFields({ columns, owner, table, sessionId, ...output }: DefinitionProps & { owner: string; table: string; sessionId: string }) {
-  const [kind, setKind] = useState("PRIMARY KEY");
-  const [selected, setSelected] = useState<string[]>([]);
-  const [targetOwner, setTargetOwner] = useState(owner);
-  const [targetTable, setTargetTable] = useState("");
-  const [lookup, setLookup] = useState<{ owner: string; table: string; columns: string[]; error?: string }>();
-  const [reference, setReference] = useState<string[]>([]);
-  const [onDelete, setOnDelete] = useState("");
-  const [deferred, setDeferred] = useState("");
+export interface KeyDefinition {
+  kind: string;
+  columns: string[];
+  targetOwner: string;
+  targetTable: string;
+  reference: string[];
+  onDelete: string;
+  deferred: string;
+  enabled: boolean;
+  validated: boolean;
+}
+
+export function KeyFields({ columns, owner, table, sessionId, initial, ...output }: DefinitionProps & {
+  owner: string; table: string; sessionId: string; initial?: KeyDefinition;
+}) {
+  const [kind, setKind] = useState(initial?.kind ?? "PRIMARY KEY");
+  const [selected, setSelected] = useState<string[]>(initial?.columns ?? []);
+  const [targetOwner, setTargetOwner] = useState(initial?.targetOwner || owner);
+  const [targetTable, setTargetTable] = useState(initial?.targetTable ?? "");
+  const [lookup, setLookup] = useState<{ owner: string; table: string; keys: { name: string; columns: string[] }[]; error?: string }>();
+  const [reference, setReference] = useState<string[]>(initial?.reference ?? []);
+  const [onDelete, setOnDelete] = useState(initial?.onDelete ?? "");
+  const [deferred, setDeferred] = useState(initial?.deferred ?? "");
+  const [enabled, setEnabled] = useState(initial?.enabled ?? true);
+  const [validated, setValidated] = useState(initial?.validated ?? true);
   const foreign = kind === "FOREIGN KEY";
   const catalog = useTableCatalog(sessionId, "Table", foreign);
   const owners = [...catalog.objects.map((entry) => entry.owner), owner].filter(Boolean);
@@ -144,47 +184,71 @@ export function KeyFields({ columns, owner, table, sessionId, ...output }: Defin
   if (targetOwner === owner && table) tables.push(table);
   const selfReference = targetOwner === owner && targetTable === table;
   const match = lookup?.owner === targetOwner && lookup?.table === targetTable ? lookup : undefined;
-  const targetColumns = selfReference ? columns : match?.columns ?? [];
+  const targetKeys = match?.keys.filter((key) => key.columns.length === selected.length) ?? [];
   const valid = selected.length > 0 && selected.every((column) => columns.includes(column)) &&
-    (!foreign || (targetTable && reference.length === selected.length && reference.every((column) => targetColumns.includes(column))));
+    (!foreign || (targetTable && reference.length === selected.length && (selfReference
+      ? reference.every((column) => columns.includes(column))
+      : targetKeys.some((key) => key.columns.every((column, i) => reference[i] === column)))));
   const qualified = targetOwner.trim() ? objectName(targetOwner.trim(), targetTable.trim()) : identifier(targetTable.trim());
   const referenceSql = foreign ? ` REFERENCES ${qualified} (${columnList(reference)})${onDelete}` : "";
-  useDefinition(valid ? `${kind} (${columnList(selected)})${referenceSql}${deferred}` : "", output);
+  const state = enabled ? validated ? "" : " ENABLE NOVALIDATE" : validated ? " DISABLE VALIDATE" : " DISABLE NOVALIDATE";
+  const changed = !initial || JSON.stringify({ kind, columns: selected, targetOwner, targetTable, reference, onDelete, deferred, enabled, validated }) !== JSON.stringify(initial);
+  useDefinition(valid && changed ? `${kind} (${columnList(selected)})${referenceSql}${deferred}${state}` : "", output);
 
   useEffect(() => {
     if (!foreign || !targetTable || selfReference) return;
     let current = true;
-    void api.describeColumns(sessionId, targetOwner, targetTable).then(
-      (result) => { if (current) setLookup({ owner: targetOwner, table: targetTable, columns: result.map((column) => column.name) }); },
-      (error: unknown) => { if (current) setLookup({ owner: targetOwner, table: targetTable, columns: [], error: describeError(error).message }); },
+    void api.tableMetadata(sessionId, targetOwner, targetTable, "Claves").then(
+      (result) => {
+        if (!current) return;
+        const keys = new Map<string, string[]>();
+        for (const [name, kind, column] of result.rows) {
+          if (!name || !column || kind !== "P" && kind !== "U") continue;
+          const columns = keys.get(name) ?? [];
+          columns.push(column);
+          keys.set(name, columns);
+        }
+        setLookup({ owner: targetOwner, table: targetTable, keys: Array.from(keys, ([name, columns]) => ({ name, columns })) });
+      },
+      (error: unknown) => { if (current) setLookup({ owner: targetOwner, table: targetTable, keys: [], error: describeError(error).message }); },
     );
     return () => { current = false; };
   }, [foreign, selfReference, sessionId, targetOwner, targetTable]);
 
   return <>
-    <label>Tipo de clave<select value={kind} onChange={(event) => setKind(event.target.value)}>
+    <td><select aria-label="Tipo de clave" value={kind} onChange={(event) => setKind(event.target.value)}>
       <option value="PRIMARY KEY">Primaria</option><option value="UNIQUE">Única</option><option value="FOREIGN KEY">Foránea</option>
-    </select></label>
-    <ColumnChoices label="Columnas de la clave" columns={columns} selected={selected} onChange={setSelected} />
-    {foreign && <>
+    </select></td>
+    <td><ColumnPicker label="Columnas de la clave" columns={columns} value={selected} onChange={setSelected} /></td>
+    <td><input type="checkbox" aria-label={initial ? "Habilitar clave editada" : "Habilitar clave nueva"} checked={enabled}
+      onChange={(event) => { setEnabled(event.target.checked); setValidated(event.target.checked); }} /></td>
+    <td>{foreign && <>
       <CatalogSelect label="Esquema referenciado" value={targetOwner} options={owners} loading={catalog.loading} onChange={(value) => {
         setTargetOwner(value); setTargetTable(""); setReference([]); setLookup(undefined);
       }} />
       <CatalogSelect label="Tabla referenciada" value={targetTable} options={tables} loading={catalog.loading} disabled={!targetOwner}
         onChange={(value) => { setTargetTable(value); setReference([]); setLookup(undefined); }} />
       {catalog.error && <span role="alert">{catalog.error} <button type="button" className="btn" onClick={catalog.reload}>Reintentar</button></span>}
+    </>}</td>
+    <td>{foreign && <>
       {targetTable && !selfReference && !match && <span role="status">Cargando columnas…</span>}
       {match?.error && <span role="alert">{match.error}</span>}
-      <ColumnChoices label="Columnas referenciadas" columns={targetColumns} selected={reference} onChange={setReference} />
-      <label>Al borrar<select value={onDelete} onChange={(event) => setOnDelete(event.target.value)}>
+      {selfReference ? <ColumnPicker label="Columnas referenciadas" columns={columns} value={reference} onChange={setReference} /> :
+        <select aria-label="Columnas referenciadas" disabled={!targetKeys.length}
+          value={targetKeys.find((key) => key.columns.every((column, i) => reference[i] === column))?.name ?? ""}
+          onChange={(event) => setReference(targetKeys.find((key) => key.name === event.target.value)?.columns ?? [])}>
+          <option value="">{match && !targetKeys.length ? "Sin claves compatibles" : "Elegir"}</option>
+          {targetKeys.map((key) => <option key={key.name} value={key.name}>{key.columns.join(", ")} · {key.name}</option>)}
+        </select>}
+    </>}</td>
+    <td>{foreign && <select aria-label="Al borrar" value={onDelete} onChange={(event) => setOnDelete(event.target.value)}>
         <option value="">Impedir</option><option value=" ON DELETE CASCADE">Borrar en cascada</option><option value=" ON DELETE SET NULL">Poner en NULL</option>
-      </select></label>
-    </>}
-    <label>Validación<select value={deferred} onChange={(event) => setDeferred(event.target.value)}>
+      </select>}</td>
+    <td><select aria-label="Momento de validación" value={deferred} onChange={(event) => setDeferred(event.target.value)}>
       <option value="">Inmediata</option>
       <option value=" DEFERRABLE INITIALLY IMMEDIATE">Aplazable, inicialmente inmediata</option>
       <option value=" DEFERRABLE INITIALLY DEFERRED">Aplazable, inicialmente diferida</option>
-    </select></label>
+    </select><label><input type="checkbox" checked={validated} onChange={(event) => setValidated(event.target.checked)} />Validada</label></td>
   </>;
 }
 

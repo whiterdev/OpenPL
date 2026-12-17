@@ -3,8 +3,9 @@ import { api, clipboard } from "../api";
 import { identifier, objectName } from "../sqlName";
 import { catalogColumn, columnDraftSql, invalidColumn, tableSections, tableStatement, type TableColumnDraft, type TableSection } from "../tableEditor";
 import { describeError, type ObjectInfo } from "../types";
-import { CheckFields, ColumnDefaultFields, ColumnTypeFields, IndexFields, IndexOptions, KeyFields, TriggerFields, tablePrivileges } from "./TableDefinitionFields";
+import { CheckFields, ColumnDefaultFields, ColumnTypeFields, IndexFields, IndexOptions, KeyFields, TriggerFields, tablePrivileges, type KeyDefinition } from "./TableDefinitionFields";
 import { CatalogSelect, useTableCatalog } from "./TableCatalogSelect";
+import { DefinitionCell, TableDialog } from "./TableCellDialog";
 import "./ObjectInspector.css";
 
 const tabs = ["Datos", ...Object.keys(tableSections) as TableSection[], "Ver SQL"] as const;
@@ -16,6 +17,40 @@ const enabledControls = {
   Triggers: { status: 2, enable: 1, disable: 2 },
 };
 const newColumn = (id: number): TableColumnDraft => ({ id, name: "", type: "VARCHAR2(100)", nullable: true, expression: "", comment: "" });
+const sectionHeaders = {
+  Claves: ["Nombre", "Tipo", "Columnas", "Habilitada", "Tabla referenciada", "Columnas referenciadas", "Al borrar", "Validación", "Acciones"],
+  Restricciones: ["Nombre", "Condición", "Habilitada", "Acciones"],
+  Índices: ["Nombre", "Tipo", "Columnas", "Propiedades", "Esquema", "Acciones"],
+  Triggers: ["Nombre", "Tipo", "Eventos", "Habilitado", "Acciones"],
+};
+const keyLabel = (type: string | null) => type === "P" ? "Primaria" : type === "R" ? "Foránea" : "Única";
+const editConstraint = 7;
+
+function checkState(row: (string | null)[], enabled: boolean) {
+  const timing = row[3] === "DEFERRABLE" ? `DEFERRABLE INITIALLY ${row[4] === "DEFERRED" ? "DEFERRED" : "IMMEDIATE"}` : "";
+  return [timing, enabled ? "ENABLE" : "DISABLE", row[5] === "VALIDATED" ? "VALIDATE" : "NOVALIDATE"].filter(Boolean).join(" ");
+}
+
+const indexOptions = [
+  { column: 7, value: "INVISIBLE", on: 6, off: 5, label: "Invisible" },
+  { column: 8, value: "YES", on: 7, off: 8, label: "Registro" },
+] as const;
+
+function groupDefinitions(section: TableSection | null, rows: (string | null)[][]) {
+  if (section !== "Claves" && section !== "Índices") return rows;
+  const groups = new Map<string, (string | null)[]>();
+  const column = section === "Claves" ? 2 : 4;
+  for (const row of rows) {
+    const key = JSON.stringify([row[0], section === "Índices" ? row[1] : null]);
+    const existing = groups.get(key);
+    const value = [row[column], section === "Índices" && row[5] === "DESC" ? "DESC" : ""].filter(Boolean).join(" ");
+    if (existing) {
+      existing[column] = [existing[column], value].filter(Boolean).join(", ");
+      if (section === "Claves") existing[7] = [existing[7], row[7]].filter(Boolean).join(", ");
+    } else groups.set(key, row.map((cell, i) => i === column ? value : cell));
+  }
+  return Array.from(groups.values());
+}
 
 export function TableEditor({ object, create = false, sessionId, onData, onClose, onDirty, onSql }: {
   object: ObjectInfo;
@@ -59,9 +94,11 @@ export function TableEditor({ object, create = false, sessionId, onData, onClose
   const [index, setIndex] = useState(0);
   const [formRevision, setFormRevision] = useState(0);
   const [grantees, setGrantees] = useState<string[]>([]);
-  const [newGrantee, setNewGrantee] = useState("");
   const [fields, setFields] = useState<string[]>([]);
-  const [selected, setSelected] = useState<number | null>(null);
+  const [newFields, setNewFields] = useState<string[]>([]);
+  const [newIndexType, setNewIndexType] = useState(0);
+  const [editingKey, setEditingKey] = useState<{ name: string; initial: KeyDefinition }>();
+  const [keyDraft, setKeyDraft] = useState("");
   const [metadata, setMetadata] = useState<Awaited<ReturnType<typeof api.tableMetadata>> | null>(null);
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<{ section: TableSection; index: number; fields: string[] }[]>([]);
@@ -69,7 +106,7 @@ export function TableEditor({ object, create = false, sessionId, onData, onClose
   const section = tab === "Datos" || tab === "Ver SQL" ? null : tab;
   const userCatalog = useTableCatalog(sessionId, "User", section === "Privilegios" || create && section === "General");
   const roleCatalog = useTableCatalog(sessionId, "Role", section === "Privilegios");
-  const spaceCatalog = useTableCatalog(sessionId, "Tablespace", section === "General" || section === "Índices" && index < 2);
+  const spaceCatalog = useTableCatalog(sessionId, "Tablespace", section === "General" || section === "Índices");
   const typeCatalog = useTableCatalog(sessionId, "Type", section === "Columnas");
   const tablespaces = spaceCatalog.objects.filter((entry) => entry.status === "Valid").map((entry) => entry.name);
   const namedTypes = [...new Set(typeCatalog.objects.map((entry) => objectName(entry.owner, entry.name)))];
@@ -81,6 +118,7 @@ export function TableEditor({ object, create = false, sessionId, onData, onClose
   const isTemporary = create ? temporary : metadata?.rows[0]?.[6] === "Y";
   const columns = (rows ?? []).map((row) => row.name).filter(Boolean);
   const privilegeRows = section === "Privilegios" ? metadata?.rows ?? [] : [];
+  const definitionRows = groupDefinitions(section, metadata?.rows ?? []);
   const privilegeGrantees = [...new Set([...privilegeRows.map(([name]) => name ?? ""), ...grantees])].filter(Boolean);
   const availableGrantees = ["PUBLIC", ...userCatalog.objects.map((entry) => entry.name), ...roleCatalog.objects.map((entry) => entry.name)]
     .filter((entry) => !privilegeGrantees.includes(entry));
@@ -155,7 +193,9 @@ export function TableEditor({ object, create = false, sessionId, onData, onClose
     setTab(next);
     setIndex(0);
     setFields([]);
-    setSelected(null);
+    setNewFields([]);
+    setNewIndexType(0);
+    setEditingKey(undefined);
     setMetadata(null);
     setError("");
     setCopyStatus("");
@@ -165,11 +205,6 @@ export function TableEditor({ object, create = false, sessionId, onData, onClose
     if (!section) return;
     const action = tableSections[section].actions[actionIndex];
     setIndex(actionIndex);
-    setFormRevision((revision) => revision + 1);
-    if (actionIndex === 0 || section === "Índices" && actionIndex === 1) {
-      setFields([]);
-      return;
-    }
     setFields(action.fields.map((field) => {
       const label = typeof field === "string" ? field : field.label;
       if (label === "Nombre" || label === "Destinatario") return row?.[0] ?? "";
@@ -189,6 +224,15 @@ export function TableEditor({ object, create = false, sessionId, onData, onClose
   function updateField(index: number, value: string) {
     if (!operation) return;
     setFields((previous) => operation.fields.map((_, field) => field === index ? value : previous[field] ?? ""));
+  }
+
+  function updateNewField(index: number, value: string) {
+    setNewFields((previous) => {
+      if ((previous[index] ?? "") === value) return previous;
+      const next = [...previous];
+      next[index] = value;
+      return next;
+    });
   }
 
   return <section className="table-editor" aria-labelledby={`${prefix}-title`}>
@@ -276,121 +320,211 @@ export function TableEditor({ object, create = false, sessionId, onData, onClose
               <tbody>{privilegeGrantees.map((grantee) => <tr key={grantee}>
                 <th scope="row">{grantee}</th>
                 {tablePrivileges.map((privilege) => {
-                  const granted = privilegeRows.some(([name, permission]) => name === grantee && permission === privilege);
+                  const grants = privilegeRows.filter(([name, permission]) => name === grantee && permission === privilege);
+                  const original = grants.some((row) => row[2] === "YES") ? "grantable" : grants.length ? "yes" : "none";
                   const matches = (item: typeof draft[number]) => item.section === "Privilegios" &&
                     item.fields[0] === grantee && item.fields[1] === privilege;
                   const pending = draft.find(matches);
-                  return <td key={privilege}><input type="checkbox" aria-label={`${privilege} para ${grantee}`}
-                    checked={pending ? pending.index === 0 : granted}
+                  const value = pending ? ["yes", "none", "grantable", "yes"][pending.index] : original;
+                  const canDelegate = original === "grantable" || userCatalog.objects.some((entry) => entry.name === grantee);
+                  return <td key={privilege}><select aria-label={`${privilege} para ${grantee}`} value={value}
                     onChange={(event) => {
-                      const checked = event.target.checked;
+                      const next = event.target.value;
                       setDraft((previous) => {
                         const remaining = previous.filter((item) => !matches(item));
-                        return checked === granted ? remaining : [...remaining, {
-                          section: "Privilegios", index: checked ? 0 : 1, fields: [grantee, privilege],
+                        return next === original ? remaining : [...remaining, {
+                          section: "Privilegios", index: next === "none" ? 1 : next === "grantable" ? 2 : original === "grantable" ? 3 : 0,
+                          fields: [grantee, privilege],
                         }];
                       });
-                    }} /></td>;
+                    }}>
+                    <option value="none">—</option><option value="yes">Sí</option>
+                    {canDelegate && <option value="grantable">Delegable</option>}
+                  </select></td>;
                 })}
-              </tr>)}</tbody>
+              </tr>)}<tr aria-label="Nuevo destinatario">
+                <td><CatalogSelect label="Destinatario" value="" options={availableGrantees}
+                  onChange={(value) => { if (value) setGrantees((current) => [...current, value]); }}
+                  loading={userCatalog.loading || roleCatalog.loading} /></td>
+                <td colSpan={tablePrivileges.length} />
+              </tr></tbody>
             </table>
           </div>
-          <form onSubmit={(event) => {
-            event.preventDefault();
-            const recipient = newGrantee.trim();
-            if (!recipient || privilegeGrantees.includes(recipient)) return;
-            setGrantees((current) => [...current, recipient]);
-            setNewGrantee("");
-          }}>
-            <CatalogSelect label="Destinatario" value={newGrantee} options={availableGrantees}
-              onChange={setNewGrantee} loading={userCatalog.loading || roleCatalog.loading} />
-            <button className="btn" disabled={!newGrantee.trim() || privilegeGrantees.includes(newGrantee.trim())}>Agregar destinatario</button>
-          </form>
           {(userCatalog.error || roleCatalog.error) && <p role="alert">{userCatalog.error || roleCatalog.error}</p>}
         </>}
       </>}
-      {section && section !== "Columnas" && section !== "General" && section !== "Privilegios" && operation && <>
-        {create ? null : error ? <p role="alert">{error}</p> : !metadata ? <p role="status">Cargando…</p> : metadata.rows.length === 0
-          ? <p>Sin resultados</p> : <div className="table-editor-grid">
-            <table><thead><tr>{metadata.columns.map((column) => <th key={column.name} scope="col">{column.name}</th>)}</tr></thead>
-              <tbody>{metadata.rows.map((row, rowIndex) => <tr key={rowIndex}>
-                <td><button type="button" className="btn" aria-pressed={selected === rowIndex} onClick={() => {
-                  setSelected(rowIndex);
-                  const editAction = section === "Índices" && index < 2 ? 2
-                    : index === 0 ? (section === "Triggers" ? 1 : 3) : index;
-                  selectFields(editAction, row);
-                }}>{row[0]}</button></td>
-                {row.slice(1).map((cell, columnIndex) => {
-                  if (!toggle || columnIndex + 1 !== toggle.status || !row[0]) return <td key={columnIndex}>{cell ?? "—"}</td>;
-                  const args = section === "Triggers" ? [row[0], row[1] ?? object.owner] : [row[0]];
-                  const matches = (item: typeof draft[number]) => item.section === section &&
-                    (item.index === toggle.enable || item.index === toggle.disable) &&
-                    args.every((value, i) => item.fields[i] === value);
-                  const pending = draft.find(matches);
-                  const enabled = cell === "ENABLED";
-                  return <td key={columnIndex}><input type="checkbox" aria-label={`Habilitar ${row[0]}`}
-                    checked={pending ? pending.index === toggle.enable : enabled}
-                    onChange={(event) => {
-                      const checked = event.target.checked;
-                      setDraft((previous) => {
-                        const remaining = previous.filter((item) => !matches(item));
-                        return checked === enabled ? remaining : [...remaining, {
-                          section, index: checked ? toggle.enable : toggle.disable, fields: args,
-                        }];
-                      });
-                    }} /></td>;
-                })}
-              </tr>)}</tbody>
-            </table>
-          </div>}
-        <div className="table-editor-actions" aria-label={`Acciones de ${section}`}>
-          {tableSections[section].actions.map((action, i) => <button type="button" className="btn" key={action.label}
-            aria-pressed={index === i} onClick={() => selectFields(i, selected === null ? undefined : metadata?.rows[selected])}>{action.label}</button>)}
-          {section === "Triggers" && onSql && selected !== null && metadata?.rows[selected]?.[0] &&
-            <button type="button" className="btn" onClick={() => {
-              const [trigger, schema] = metadata.rows[selected];
-              if (!trigger) return;
-              void api.objectDdl(sessionId, "Trigger", schema ?? object.owner, trigger)
-                .then(onSql, (error: unknown) => setError(describeError(error).message));
-            }}>Abrir código</button>}
-        </div>
-        <form onSubmit={(event) => {
-          event.preventDefault();
-          if (statement) {
-            setDraft((previous) => [...previous, { section, index, fields }]);
-            setFields([]);
-            setFormRevision((revision) => revision + 1);
-            setCopyStatus("Cambio agregado");
-          }
-        }}>
-          {operation.fields.map((field, i) => {
-            const label = typeof field === "string" ? field : field.label;
-            const control = { columns, value: fields[i] ?? "", onChange: (value: string) => updateField(i, value) };
-            const key = `${section}-${index}-${i}-${formRevision}`;
-            if (section === "Claves" && index === 0 && i === 1) return <KeyFields key={key} {...control} owner={target.owner} table={target.name} sessionId={sessionId} />;
-            if (section === "Índices" && index < 2 && i === 1) return <IndexFields key={key} {...control} />;
-            if (section === "Índices" && index < 2 && i === 2) return <IndexOptions key={key} {...control}
-              tablespaces={tablespaces} loading={spaceCatalog.loading} />;
-            if (section === "Restricciones" && index === 0 && i === 1) return <CheckFields key={key} {...control} />;
-            if (section === "Triggers" && index === 0 && i === 0) return <TriggerFields key={key} {...control} owner={target.owner} table={target.name} />;
-            const update = control.onChange;
-            return <label key={label}>{label}{typeof field !== "string" && field.kind === "sql"
-              ? <textarea value={fields[i] ?? ""} onChange={(event) => update(event.target.value)} rows={2} />
-              : <input value={fields[i] ?? ""}
-                readOnly={section === "Índices" && index >= 2 && i <= 1 || section !== "Índices" && index > 0 && (label === "Nombre" || label === "Esquema")}
-                onChange={(event) => update(event.target.value)} />}</label>;
-          })}
-          <button className="btn" disabled={!statement}>Agregar cambio</button>
+      {section && section !== "Columnas" && section !== "General" && section !== "Privilegios" && operation && (
+        error ? <p role="alert">{error}</p> : !create && !metadata ? <p role="status">Cargando…</p> :
+        <div className="table-editor-grid">
+          <table aria-label={section}>
+            <thead><tr>{sectionHeaders[section].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
+            <tbody>{definitionRows.map((row, rowIndex) => {
+              const label = row[0] ?? "";
+              const enabled = toggle && row[toggle.status] === "ENABLED";
+              const args = section === "Triggers" ? [label, row[1] ?? object.owner] : [label];
+              const matches = (item: typeof draft[number]) => item.section === section && toggle &&
+                (item.index === toggle.enable || item.index === toggle.disable) &&
+                args.every((value, i) => item.fields[i] === value);
+              const pending = draft.find(matches);
+              const replacement = draft.find((item) => item.section === section && item.index === editConstraint && item.fields[0] === label);
+              const checked = pending ? pending.index === toggle?.enable : !!enabled;
+              if (section === "Claves" && editingKey?.name === label) return <tr key={rowIndex} aria-label={`Editar clave ${label}`}>
+                <th scope="row">{label}</th>
+                <KeyFields columns={columns} owner={target.owner} table={target.name} sessionId={sessionId}
+                  initial={editingKey.initial} value={keyDraft} onChange={setKeyDraft} />
+                <td className="table-row-actions"><button type="button" className="btn" onClick={() => setEditingKey(undefined)}>Cancelar</button>
+                  <button type="button" className="btn primary" disabled={!keyDraft} onClick={() => {
+                    setDraft((previous) => [...previous.filter((item) => !matches(item)),
+                      { section, index: editConstraint, fields: [label, keyDraft] }]);
+                    setEditingKey(undefined);
+                  }}>Preparar cambio</button></td>
+              </tr>;
+              const statusCell = toggle ? <input type="checkbox" aria-label={`Habilitar ${label}`}
+                disabled={!!replacement} checked={checked}
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  setDraft((previous) => {
+                    const remaining = previous.filter((item) => !matches(item));
+                    return checked === enabled ? remaining : [...remaining, {
+                      section, index: checked ? toggle.enable : toggle.disable, fields: args,
+                    }];
+                  });
+                }} /> : null;
+              return <tr key={rowIndex}>
+                <th scope="row">{label}</th>
+                {section === "Claves" && <>
+                  <td>{keyLabel(row[1])}</td><td>{row[2]}</td><td>{statusCell}</td>
+                  <td>{row[6] ? row[4] ? objectName(row[4], row[6]) : row[6] : row[4]}</td><td>{row[7] ?? row[5]}</td>
+                  <td>{row[8]}</td><td>{[row[9], row[10], row[11]].filter(Boolean).join(" · ")}</td>
+                </>}
+                {section === "Restricciones" && <><td><DefinitionCell label={`Condición de ${label}`}
+                  key={`${label}-${replacement?.fields[1] ?? ""}`} value={replacement?.fields[1] ?? row[2] ?? ""} onChange={(value) => {
+                    if (!value.trim()) return;
+                    setDraft((previous) => {
+                      const rest = previous.filter((item) => item !== replacement);
+                      if (value.trim() === row[2]?.trim()) return rest;
+                      return [...rest.filter((item) => !matches(item)),
+                        { section, index: editConstraint, fields: [label, value, checkState(row, checked)] }];
+                    });
+                  }}>
+                  {(control) => <label>Condición<textarea rows={5} value={control.value}
+                    onChange={(event) => control.onChange(event.target.value)} /></label>}
+                </DefinitionCell></td><td>{statusCell}</td></>}
+                {section === "Índices" && <><td>{row[2]}</td><td>{row[4]}</td><td>
+                  {row[3]}{row[9] && ` · ${row[9]}`}
+                  {indexOptions.map((option) => {
+                    const active = row[option.column] === option.value;
+                    const belongs = (item: typeof draft[number]) => item.section === section && item.fields[0] === label &&
+                      item.fields[1] === row[1] && (item.index === option.on || item.index === option.off);
+                    const pendingOption = draft.find(belongs);
+                    return <label className="table-index-option" key={option.label}>
+                      <input type="checkbox" aria-label={`${option.label} para ${label}`} disabled={!row[option.column] || !row[1]}
+                        checked={pendingOption ? pendingOption.index === option.on : active} onChange={(event) => {
+                          const checked = event.target.checked;
+                          setDraft((current) => {
+                            const remaining = current.filter((item) => !belongs(item));
+                            return checked === active ? remaining : [...remaining,
+                              { section, index: checked ? option.on : option.off, fields: [label, row[1] ?? ""] }];
+                          });
+                        }} />{option.label}
+                    </label>;
+                  })}
+                </td><td>{row[1]}</td></>}
+                {section === "Triggers" && <><td>{row[3]}</td><td>{row[4]}</td><td>{statusCell}</td></>}
+                <td className="table-row-actions">
+                  {section === "Claves" && <button type="button" className="btn" aria-label={`Editar clave ${label}`}
+                    disabled={!!replacement || !!editingKey || row[1] === "R" && !row[6] || rows === null}
+                    onClick={() => {
+                      const parts = metadata?.rows.filter(([name]) => name === label) ?? [];
+                      setKeyDraft("");
+                      setEditingKey({ name: label, initial: {
+                        kind: row[1] === "R" ? "FOREIGN KEY" : row[1] === "P" ? "PRIMARY KEY" : "UNIQUE",
+                        columns: parts.flatMap((part) => part[2] ? [part[2]] : []),
+                        targetOwner: row[4] ?? target.owner, targetTable: row[6] ?? "",
+                        reference: parts.flatMap((part) => part[7] ? [part[7]] : []),
+                        onDelete: row[8] === "CASCADE" || row[8] === "SET NULL" ? ` ON DELETE ${row[8]}` : "",
+                        deferred: row[9] === "DEFERRABLE" ? ` DEFERRABLE INITIALLY ${row[10] === "DEFERRED" ? "DEFERRED" : "IMMEDIATE"}` : "",
+                        enabled: checked, validated: row[11] === "VALIDATED",
+                      } });
+                    }}>Editar</button>}
+                  <select aria-label={`Acciones para ${label}`} value="" onChange={(event) => {
+                    if (event.target.value) selectFields(Number(event.target.value), row);
+                  }}>
+                    <option value="">Acciones</option>
+                    {tableSections[section].actions.map((action, i) =>
+                      i >= (section === "Índices" ? 2 : 1) && i !== toggle?.enable && i !== toggle?.disable &&
+                      !(section === "Índices" && i >= 5) &&
+                      !((section === "Claves" || section === "Restricciones") && i === editConstraint) &&
+                        <option key={i} value={i}>{action.label}</option>)}
+                  </select>
+                  {section === "Triggers" && onSql && <button type="button" className="btn" onClick={() => {
+                    void api.objectDdl(sessionId, "Trigger", args[1], label)
+                      .then(onSql, (reason: unknown) => setError(describeError(reason).message));
+                  }}>Abrir código</button>}
+                </td>
+              </tr>;
+            })}
+            {draft.map((item, i) => item.section === section && <tr key={`draft-${i}`} className="table-draft-row">
+              <td colSpan={sectionHeaders[section].length - 1}>
+                {tableSections[section].actions[item.index].label}{item.fields[0] && section !== "Triggers" ? ` · ${item.fields[0]}` : ""}
+                <small> · Pendiente</small>
+              </td>
+              <td><button type="button" className="btn" onClick={() => setDraft((previous) => previous.filter((_, j) => j !== i))}>Deshacer</button></td>
+            </tr>)}
+            <tr key={formRevision} aria-label={`Nueva fila de ${section}`}>
+              <td>{section !== "Triggers" && <input aria-label="Nombre" placeholder="Nombre nuevo" value={newFields[0] ?? ""}
+                onChange={(event) => updateNewField(0, event.target.value)} />}</td>
+              {section === "Claves" && <KeyFields columns={columns} owner={target.owner} table={target.name} sessionId={sessionId}
+                value={newFields[1] ?? ""} onChange={(value) => updateNewField(1, value)} />}
+              {section === "Restricciones" && <><td><DefinitionCell label="Condición" value={newFields[1] ?? ""} onChange={(value) => updateNewField(1, value)}>
+                {(control) => <CheckFields columns={columns} {...control} />}
+              </DefinitionCell></td><td /></>}
+              {section === "Índices" && <>
+                <td><select aria-label="Tipo de índice" value={newIndexType} onChange={(event) => setNewIndexType(Number(event.target.value))}>
+                  <option value={0}>Normal</option><option value={1}>Único</option>
+                </select></td>
+                <td><DefinitionCell label="Columnas del índice" value={newFields[1] ?? ""} onChange={(value) => updateNewField(1, value)}>
+                  {(control) => <IndexFields columns={columns} {...control} />}
+                </DefinitionCell></td>
+                <td><DefinitionCell label="Propiedades del índice" value={newFields[2] ?? ""} onChange={(value) => updateNewField(2, value)}>
+                  {(control) => <><IndexOptions tablespaces={tablespaces} loading={spaceCatalog.loading} {...control} />
+                    {spaceCatalog.error && <span role="alert">{spaceCatalog.error}</span>}</>}
+                </DefinitionCell></td><td>{target.owner}</td>
+              </>}
+              {section === "Triggers" && <td colSpan={3}><DefinitionCell label="Definir trigger" value={newFields[0] ?? ""}
+                onChange={(value) => updateNewField(0, value)}>
+                {(control) => <TriggerFields owner={target.owner} table={target.name} {...control} />}
+              </DefinitionCell></td>}
+              <td><button type="button" className="btn" disabled={!target.name.trim() || !tableStatement(target, section, newIndexType, newFields)}
+                onClick={() => {
+                  setDraft((previous) => [...previous, { section, index: newIndexType, fields: newFields }]);
+                  setNewFields([]);
+                  setNewIndexType(0);
+                  setFormRevision((revision) => revision + 1);
+                  setCopyStatus("Cambio agregado");
+                }}>Agregar cambio</button></td>
+            </tr></tbody>
+          </table>
           <span role="status">{copyStatus}</span>
-          {section === "Índices" && spaceCatalog.error && <span role="alert">{spaceCatalog.error}</span>}
-        </form>
-        {draft.some((item) => item.section === section) && <ul aria-label="Cambios de esta pestaña" className="table-editor-pending">
-          {draft.map((item, position) => item.section === section && <li key={position}>
-            <span>{tableSections[section].actions[item.index].label}{item.fields[0] && section !== "Triggers" ? ` · ${item.fields[0]}` : ""}</span>
-            <button type="button" className="btn" onClick={() => setDraft((previous) => previous.filter((_, i) => i !== position))}>Deshacer</button>
-          </li>)}
-        </ul>}
-      </>}
+          {index > 0 && <TableDialog label={operation.label} onClose={() => setIndex(0)}>
+            <form onSubmit={(event) => {
+              event.preventDefault();
+              if (!statement) return;
+              setDraft((previous) => [...previous, { section, index, fields }]);
+              setIndex(0);
+              setCopyStatus("Cambio agregado");
+            }}>
+              {operation.fields.map((field, i) => {
+                const label = typeof field === "string" ? field : field.label;
+                return <label key={label}>{label}<input value={fields[i] ?? ""} readOnly={label !== "Nuevo nombre"}
+                  onChange={(event) => updateField(i, event.target.value)} /></label>;
+              })}
+              <footer><button type="button" className="btn" onClick={() => setIndex(0)}>Cancelar</button>
+                <button className="btn primary" disabled={!statement}>Preparar cambio</button></footer>
+            </form>
+          </TableDialog>}
+        </div>
+      )}
       {viewingSql && !create && <section aria-label="DDL actual">
         <h3>DDL actual</h3>
         {!ddl ? <p role="status">Cargando DDL…</p> : "error" in ddl ? <p role="alert">{ddl.error}</p> : <>
