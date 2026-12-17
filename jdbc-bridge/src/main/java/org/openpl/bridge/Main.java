@@ -47,8 +47,10 @@ public final class Main {
   private static final int DEFAULT_ROW_PREFETCH = 50;
   private static final int STATEMENT_CACHE_SIZE = 32;
   private static final Pattern CREATE_TRIGGER = Pattern.compile(
-      "(?is)\\A(?:\\s+|--[^\\r\\n]*|/\\*.*?\\*/)*"
-          + "CREATE\\s+(?:OR\\s+REPLACE\\s+)?(?:(?:NON)?EDITIONABLE\\s+)?TRIGGER\\b");
+      "(?i)\\s*CREATE\\s+(?:OR\\s+REPLACE\\s+)?(?:(?:NON)?EDITIONABLE\\s+)?TRIGGER(?![\\w$#])");
+  private static final Pattern DML_RETURNING = Pattern.compile(
+      "(?is)\\s*(?:INSERT|UPDATE|DELETE|MERGE)(?![\\w$#]).*?"
+          + "(?<![\\w$#])RETURN(?:ING)?(?![\\w$#]).+?(?<![\\w$#])INTO(?![\\w$#])");
   private static final int LOB_PREVIEW_CHARS = 4_096;
   private static final int MAX_LOB_CHARS = 1_000_000;
   private static final Map<String, Integer> OUTPUT_TYPES =
@@ -198,16 +200,16 @@ public final class Main {
   private ObjectNode execute(JsonNode args) throws SQLException {
     ensureConnection();
     String source = args.path("sql").asText();
-    if (CREATE_TRIGGER.matcher(source).lookingAt()) {
+    SqlBinds.Parsed parsed = SqlBinds.parse(source);
+    if (CREATE_TRIGGER.matcher(parsed.code()).lookingAt()) {
       return executeTriggerDdl(source);
     }
-    SqlBinds.Parsed parsed = SqlBinds.parse(source);
     JsonNode outputBinds = args.path("outputs");
     Set<String> outputNames = new HashSet<>();
     if (outputBinds.isArray()) {
-      outputBinds.forEach(value -> outputNames.add(value.path("name").asText()));
+      outputBinds.forEach(value -> outputNames.add(value.path("name").asText().toUpperCase(java.util.Locale.ROOT)));
     }
-    boolean returning = isReturningStatement(parsed.sql(), !outputNames.isEmpty());
+    boolean returning = isReturningStatement(parsed, !outputNames.isEmpty());
     PreparedStatement statement = outputNames.isEmpty() || returning
         ? connection.prepareStatement(parsed.sql())
         : connection.prepareCall(parsed.sql());
@@ -273,12 +275,16 @@ public final class Main {
       List<String> names,
       JsonNode binds,
       Set<String> outputNames) throws SQLException {
+    Map<String, JsonNode> named = new java.util.HashMap<>();
+    binds.fields().forEachRemaining(entry ->
+        named.put(entry.getKey().toUpperCase(java.util.Locale.ROOT), entry.getValue()));
     for (int index = 0; index < names.size(); index++) {
       String name = names.get(index);
-      if (outputNames.contains(name)) {
+      String key = name.toUpperCase(java.util.Locale.ROOT);
+      if (outputNames.contains(key)) {
         continue;
       }
-      JsonNode value = binds.path(name);
+      JsonNode value = named.getOrDefault(key, binds.path(name));
       if (value.isMissingNode() && name.matches("\\d+")) {
         value = binds.path(Integer.parseInt(name) - 1);
       }
@@ -328,11 +334,8 @@ public final class Main {
     }
   }
 
-  static boolean isReturningStatement(String sql, boolean hasOutputBinds) {
-    if (!hasOutputBinds) return false;
-    String upper = sql.toUpperCase(java.util.Locale.ROOT);
-    int returning = upper.indexOf("RETURNING");
-    return returning >= 0 && upper.indexOf("INTO", returning + "RETURNING".length()) >= 0;
+  static boolean isReturningStatement(SqlBinds.Parsed sql, boolean hasOutputBinds) {
+    return hasOutputBinds && DML_RETURNING.matcher(sql.code()).lookingAt();
   }
 
   private void registerReturnParameters(

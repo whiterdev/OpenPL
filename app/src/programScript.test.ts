@@ -75,3 +75,18 @@ test("compileStatement rechaza un encabezado de otro objeto", () => {
     compileStatement("CREATE OR REPLACE PACKAGE OTRO AS\nEND;", "PACKAGE", hr),
   ).toThrow("El encabezado no coincide con el objeto abierto.");
 });
+
+
+test("allows a slash inside an alternative quoted literal", () => {
+  const source = "create or replace procedure p as begin x:=q'[a\n/\nb]'; end;";
+  expect(compileStatement(source, "PROCEDURE", { owner: "DEMO", name: "P" }))
+    .toContain("q'[a\n/\nb]'");
+});
+
+
+test("preserves a comment that separates trigger header keywords", () => {
+  const source = "CREATE OR REPLACE /* note */ TRIGGER t BEFORE UPDATE ON demo FOR EACH ROW BEGIN :NEW.x := :OLD.x; END;";
+  expect(compileStatement(source, "TRIGGER", { owner: "DEMO", name: "T" })).toBe(
+    source.replace("TRIGGER t", 'TRIGGER "DEMO"."T"'),
+  );
+});

@@ -4,6 +4,8 @@
 
 ## Resumen
 
+- Beta 38: regresiones de PL/SQL cubiertas para triggers compuestos, comentarios en encabezados, rutinas locales, WITH FUNCTION, barras en literales, RETURNING y nombres de binds. La verificaci\u00f3n usa analizadores locales y JDBC simulado.
+
 - Corrección local del puente JDBC: `CREATE TRIGGER` y `CREATE OR REPLACE TRIGGER` se envían sin reescribir el cuerpo. Una prueba JDBC simulada comprueba que se conservan `:OLD`, `:NEW` y los espacios del borrador.
 
 - Corrección local para Windows: las sesiones JDBC y el chequeo del runtime ejecutan Java sin abrir una consola.

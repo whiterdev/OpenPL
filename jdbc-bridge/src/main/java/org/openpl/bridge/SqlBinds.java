@@ -7,7 +7,7 @@ import java.util.List;
 final class SqlBinds {
   private SqlBinds() {}
 
-  record Parsed(String sql, List<String> names) {
+  record Parsed(String sql, List<String> names, String code) {
     Parsed {
       names = List.copyOf(names);
     }
@@ -15,6 +15,7 @@ final class SqlBinds {
 
   static Parsed parse(String sql) {
     var rewritten = new StringBuilder(sql.length());
+    var code = new StringBuilder(sql.length());
     var names = new ArrayList<String>();
     int i = 0;
 
@@ -22,6 +23,7 @@ final class SqlBinds {
       char current = sql.charAt(i);
 
       if (current == '\'' || current == '"') {
+        code.append(' ');
         char quote = current;
         rewritten.append(current);
         i++;
@@ -45,6 +47,7 @@ final class SqlBinds {
         char open = sql.charAt(i + 2);
         char close = matchingDelimiter(open);
         if (close != 0) {
+          code.append(' ');
           rewritten.append(sql, i, i + 3);
           i += 3;
           while (i < sql.length()) {
@@ -60,6 +63,7 @@ final class SqlBinds {
       }
 
       if (current == '-' && i + 1 < sql.length() && sql.charAt(i + 1) == '-') {
+        code.append(' ');
         int end = sql.indexOf('\n', i + 2);
         if (end < 0) {
           rewritten.append(sql, i, sql.length());
@@ -71,6 +75,7 @@ final class SqlBinds {
       }
 
       if (current == '/' && i + 1 < sql.length() && sql.charAt(i + 1) == '*') {
+        code.append(' ');
         int end = sql.indexOf("*/", i + 2);
         if (end < 0) {
           rewritten.append(sql, i, sql.length());
@@ -92,15 +97,17 @@ final class SqlBinds {
         }
         names.add(sql.substring(i + 1, end));
         rewritten.append('?');
+        code.append('?');
         i = end;
         continue;
       }
 
       rewritten.append(current);
+      code.append(current);
       i++;
     }
 
-    return new Parsed(rewritten.toString(), names);
+    return new Parsed(rewritten.toString(), names, code.toString());
   }
 
   private static boolean isBindStart(char c) {

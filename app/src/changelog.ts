@@ -12,6 +12,16 @@ export interface Release {
 
 export const changelog: Release[] = [
   {
+    version: "1.0.0-beta.38",
+    date: "2026-12-17",
+    changes: [
+      "La ventana SQL conserva completos los triggers compuestos, los bloques con rutinas locales y las consultas WITH FUNCTION.",
+      "JDBC conserva :OLD y :NEW con comentarios en el encabezado y reconoce los par\u00e1metros sin distinguir may\u00fasculas.",
+      "El editor admite barras dentro de literales y JDBC ignora RETURNING escrito en comentarios o literales.",
+    ],
+    tests: ["Revisar un script con un trigger compuesto, una rutina local y una consulta posterior en una base de prueba habilitada."],
+  },
+  {
     version: "1.0.0-beta.37",
     date: "2026-12-17",
     changes: ["Al compilar triggers, JDBC conserva :OLD, :NEW y el cuerpo del borrador."],

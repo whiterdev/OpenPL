@@ -62,6 +62,25 @@ describe("splitScript", () => {
     ]);
   });
 
+  test.each([
+    "create or replace trigger t for update on demo compound trigger before each row is begin :new.x:=1; end before each row; after each row is begin null; end after each row; end t;",
+    "create /* note */ or replace trigger t before update on demo for each row begin :new.x:=1; null; end;",
+    "declare function f return number is begin return 1; end; begin null; end;",
+    "declare x number := case when 1=1 then 2 end; begin null; end;",
+    "create procedure p as function f return number is begin return 1; end; begin null; end p;",
+  ])("keeps the complete program: %s", (block) => {
+    expect(texts(block + "\n/\nselect 1 from dual;")).toEqual([
+      ["plsql", block], ["sql", "select 1 from dual"],
+    ]);
+  });
+
+  test("keeps a WITH function with its query", () => {
+    const query = "with function f return number is begin return 1; end; select f() from dual";
+    expect(texts(query + ";\nselect 2 from dual;")).toEqual([
+      ["sql", query], ["sql", "select 2 from dual"],
+    ]);
+  });
+
   test("una sentencia SQL también puede terminar con /", () => {
     expect(texts("update t set a = 1\n/\nselect 1 from dual")).toEqual([
       ["sql", "update t set a = 1"],
