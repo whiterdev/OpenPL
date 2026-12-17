@@ -4,6 +4,8 @@
 
 ## Resumen
 
+- Corrección local para Windows: el puente normaliza las rutas extendidas antes de pasar el JAR a Java. El fallo de carga de `org.openpl.bridge.Main` de la beta 34 se reprodujo con el JAR instalado y la prueba del transporte confirmó la corrección sin conectarse a Oracle.
+
 - Beta 34 en preparacion: menu de tablas y vistas en los editores, retorno del foco, formateo PL/SQL y sangria al escribir. Incluye la migracion JDBC Thin.
 
 - Auditoría JDBC Thin: se propaga el ping negativo como desconexión, se descarta un puente precargado que ya terminó y se limita la espera de precarga a cinco segundos. Los resultados OUT de tipo cursor indican si la vista es parcial. Los parámetros timestamp con desplazamiento conservan la zona y DBMS_OUTPUT se lee en lotes de hasta 100 líneas. La grilla SQL muestra hasta 4096 caracteres por CLOB con una marca de recorte. Falta validar estas rutas contra Oracle 12.1 y medir el efecto en consultas y carga del explorador.

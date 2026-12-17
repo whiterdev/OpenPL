@@ -12,6 +12,12 @@ export interface Release {
 
 export const changelog: Release[] = [
   {
+    version: "1.0.0-beta.35",
+    date: "2026-12-17",
+    changes: ["Corrige el inicio del puente JDBC en instalaciones de Windows con rutas extendidas."],
+    tests: ["Instalar la beta y conectar a Oracle desde el perfil habitual."],
+  },
+  {
     version: "1.0.0-beta.34",
     date: "2026-12-17",
     changes: [
