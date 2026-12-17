@@ -1,5 +1,5 @@
 .connbar { position: relative; display: flex; align-items: center; gap: 8px; }
-.connbar-active { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px 0 6px; border: 0; border-radius: 4px;
+.connbar-active { display: flex; align-items: center; gap: 8px; height: var(--ui-control); padding: 0 var(--ui-inset) 0 var(--ui-gap); border: 0; border-radius: var(--ui-control-radius);
   background: var(--s2); color: var(--text); font-size: 12.5px; }
 .connbar-label { font-weight: 500; }
 .connbar-ver { color: var(--muted); }

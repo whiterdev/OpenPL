@@ -4,6 +4,12 @@
 
 ## Resumen
 
+- Revisión visual en la rama de la barra superior: medidas comunes de controles, pestañas SQL/PLSQL y de tablas con estados coherentes, campos de herramientas e inspector alineados y foco visible en consola, filtros y conexión. La guía está en [DESIGN.md](../DESIGN.md).
+
+- La barra de resultados SQL mantiene las pestañas a la izquierda y las acciones juntas a la derecha. Si falta espacio, las acciones pasan a otra fila dentro del panel.
+
+- OpenPL integra los controles de ventana en la barra superior. La zona libre permite arrastrar o alternar maximizado con doble clic. Cerrar conserva la confirmación por cambios pendientes y el guardado del espacio de trabajo.
+
 - Beta 38: regresiones de PL/SQL cubiertas para triggers compuestos, comentarios en encabezados, rutinas locales, WITH FUNCTION, barras en literales, RETURNING y nombres de binds. La verificaci\u00f3n usa analizadores locales y JDBC simulado.
 
 - Corrección local del puente JDBC: `CREATE TRIGGER` y `CREATE OR REPLACE TRIGGER` se envían sin reescribir el cuerpo. Una prueba JDBC simulada comprueba que se conservan `:OLD`, `:NEW` y los espacios del borrador.

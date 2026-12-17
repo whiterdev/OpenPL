@@ -397,7 +397,9 @@ test("muestra 50 filas alternadas y solo amplía al pulsar Traer todas junto a l
   fireEvent.scroll(region.getByRole("grid").parentElement!);
   expect(fetch).not.toHaveBeenCalled();
   const bringAll = screen.getByRole("button", { name: /Traer todas/ });
-  expect(screen.getByRole("tablist", { name: "Resultado" }).nextElementSibling).toBe(bringAll);
+  const actions = screen.getByRole("group", { name: "Acciones de resultados" });
+  expect(screen.getByRole("tablist", { name: "Resultado" }).nextElementSibling).toBe(actions);
+  expect(actions).toContainElement(bringAll);
   fireEvent.click(bringAll);
   expect(region.getByRole("grid").parentElement).toHaveFocus();
   expect(await screen.findByText("Caro")).toBeInTheDocument();
@@ -450,7 +452,8 @@ test("cada ejecución SQL limpia Salida y vuelve a abrir el panel plegado", asyn
   await act(async () => ref.current!.executeScript!());
   expect(screen.getByText("Primera ejecución")).toBeVisible();
   try {
-    fireEvent.click(screen.getByRole("button", { name: "Plegar resultados" }));
+    const resultActions = screen.getByRole("group", { name: "Acciones de resultados" });
+    fireEvent.click(within(resultActions).getByRole("button", { name: "Plegar resultados" }));
     expect(screen.queryByRole("tabpanel", { name: "Salida" })).not.toBeInTheDocument();
     await act(async () => ref.current!.executeScript!());
     expect(screen.getByText("Segunda ejecución")).toBeVisible();

@@ -29,16 +29,19 @@
   background: linear-gradient(to bottom, transparent 1px, var(--accent) 1px, var(--accent) 4px, transparent 4px); }
 body.resizing-rows { cursor: row-resize; user-select: none; }
 .sql-results { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; background: var(--s0); }
-.sql-tabs { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-bottom: 1px solid var(--line); background: var(--s1); }
-.sql-results[data-collapsed="true"] { flex-basis: 32px; flex-shrink: 0; }
-.sql-results[data-collapsed="true"] .sql-tabs > :not([role="tablist"], .sql-toggle-results) { display: none; }
-.sql-toggle-results { flex-shrink: 0; margin-left: auto; }
-.sql-tabs [role="tablist"] { display: flex; height: 100%; margin-right: auto; }
-.sql-tabs [role="tablist"]:has(+ .sql-fetch-all) { margin-right: 0; }
-.sql-fetch-all { margin-right: auto; flex-shrink: 0; }
+.sql-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--ui-inset); min-height: var(--ui-tab);
+  padding: 0 8px; border-bottom: 1px solid var(--line); background: var(--s1); }
+.sql-results[data-collapsed="true"] { flex-basis: auto; flex-shrink: 0; }
+.sql-results[data-collapsed="true"] .sql-result-actions > :not(.sql-toggle-results) { display: none; }
+.sql-tabs [role="tablist"] { display: flex; flex: 1 1 160px; min-width: 0; min-height: calc(var(--ui-tab) - 1px); overflow-x: auto; }
+.sql-tabs [role="tab"] { flex-shrink: 0; }
+.sql-result-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end;
+  gap: 4px var(--ui-gap); margin-inline-start: auto; padding-block: 2px; min-width: 0; }
+.sql-toggle-results { flex-shrink: 0; }
 .sql-tabs [role="tab"] { display: flex; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-bottom: 2px solid transparent;
   background: transparent; color: var(--muted); }
-.sql-tabs [role="tab"]:hover { color: var(--text); }
+.sql-tabs [role="tab"]:hover { color: var(--text); background: var(--s2); }
+.sql-tabs [role="tab"]:focus-visible { outline-offset: -2px; }
 .sql-tabs [role="tab"][aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
 .sql-count { font-size: 11px; padding: 0 6px; border-radius: 3px; background: var(--s2); color: var(--text); }
 .sql-panel { flex: 1; min-height: 0; overflow: auto; }

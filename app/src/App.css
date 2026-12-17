@@ -20,12 +20,51 @@
     flex: 1;
     display: flex;
     justify-content: center;
+    min-width: 0;
+}
+.titlebar-brand {
+    flex: 1;
+    font-weight: 600;
+}
+.titlebar-startup + .startup {
+    flex: 1;
+    min-height: 0;
+}
+.titlebar [data-tauri-drag-region], .titlebar[data-tauri-drag-region] {
+    user-select: none;
+}
+.window-controls {
+    align-self: stretch;
+    display: flex;
+    flex-shrink: 0;
+    margin-right: -8px;
+}
+.window-control {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+}
+.window-control:hover {
+    background: var(--s2);
+}
+.window-control:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -3px;
+}
+.window-close:hover {
+    color: var(--err);
 }
 .search {
     display: flex;
     align-items: center;
     gap: 8px;
     width: 240px;
+    max-width: 100%;
     height: 26px;
     padding: 0 8px;
     border: 1px solid var(--line2);
@@ -37,6 +76,11 @@
 .search span:first-of-type {
     flex: 1;
     text-align: left;
+}
+@media (max-width: 1100px) {
+    .titlebar .kbd {
+        display: none;
+    }
 }
 .tx {
     display: flex;
@@ -108,12 +152,36 @@
     border: 1px solid var(--line2);
 }
 .workspace-restore {
+    width: min(320px, calc(100% - 32px));
+    box-sizing: border-box;
+    border: 1px solid var(--line2);
+    border-radius: 6px;
+    background: var(--s1);
+}
+.workspace-restore-heading {
     display: flex;
     align-items: center;
+    gap: 12px;
+    padding: 16px;
+}
+.workspace-restore-heading svg {
+    color: var(--accent);
+    flex-shrink: 0;
+}
+.workspace-restore-heading h2 {
+    font-size: 14px;
+    margin: 0 0 2px;
+}
+.workspace-restore-heading p {
+    margin: 0;
+    color: var(--muted);
+}
+.workspace-restore-actions {
+    display: flex;
+    justify-content: flex-end;
     gap: 8px;
-    padding: 4px 8px;
-    border-bottom: 1px solid var(--line);
-    background: var(--s1);
+    padding: 10px 16px;
+    border-top: 1px solid var(--line2);
 }
 .statusbar {
     height: 26px;
