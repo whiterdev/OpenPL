@@ -3,6 +3,10 @@
 > **Nota:** hay decisiones posteriores que actualizan este diseño (tema grafito, menús y atajos,
 > conexión con host/puerto/servicio, 35 tipos en el explorador, etc.). Están en
 > [docs/ESTADO.md](../../ESTADO.md#decisiones-vigentes-que-actualizan-el-diseño) y mandan sobre este documento.
+>
+> **Actualización 2026-12-17:** la decisión de conexión cambió a JDBC Thin. La especificación
+> vigente está en [2026-12-17-openpl-jdbc-thin-design.md](2026-12-17-openpl-jdbc-thin-design.md);
+> reemplaza las referencias de abajo a Instant Client, OCI y ODPI-C.
 
 Fecha: 2026-11-23 · Estado: borrador para aprobación
 
@@ -39,7 +43,7 @@ nada esencial de esas dos tareas.
 ## 3. Objetivos, no-objetivos, anti-objetivos
 
 **Objetivos v1**
-1. Conectar a Oracle (12c en adelante) vía Instant Client.
+1. Conectar a Oracle (12.1 en adelante) vía JDBC Thin con runtime incluido.
 2. Explorador de objetos del esquema.
 3. **Ventana de programa**: editar paquetes con **Spec y Body en pestañas
    separadas** dentro de la misma ventana; también procedimientos, funciones,
@@ -63,16 +67,13 @@ esquemas, exportar/importar, macOS, plugins.
 
 ## 4. Restricciones
 
-- **Instant Client obligatorio** (OCI). No se busca un driver "thin". Si no se
-  encuentra, la app lo explica al arrancar y muestra cómo configurarlo
-  (`PATH` en Windows, `LD_LIBRARY_PATH`/`ldconfig` en Linux, o ruta en
-  preferencias).
+- **JDBC Thin obligatorio**. El instalador incluye el puente y un runtime Temurin 21 reducido.
+  OpenPL no requiere Oracle Instant Client, OCI/ODPI-C ni Java instalado por separado.
 - Plataformas v1: Windows 10+ x64 y Linux x64 (Ubuntu/Debian/Fedora recientes).
 - **Oracle 12.1 en adelante es requisito obligatorio** (decisión del usuario).
   Consecuencias:
-  - Instant Client soportado: **19 o 21** (el 23 no conecta a 12.1). Al
-    arrancar se detecta la versión del cliente; al conectar se lee la versión
-    del servidor y, si la combinación no es soportada, se explica claramente.
+  - Se usa `ojdbc10` **19.25.0.0**; al conectar se lee la versión del servidor y se aplica la
+    comprobación de compatibilidad de OpenPL. Las conexiones por alias TNS respetan `TNS_ADMIN`.
   - Consultas al catálogo compatibles con 12.1; lo que dependa de 12.2+
     (p. ej. identificadores de más de 30 caracteres) o 18c+ se activa solo tras
     verificar la versión del servidor.
@@ -103,7 +104,8 @@ y la grilla, y A los da maduros; Rust queda con todo lo específico de Oracle.
 └───────────────────────────── IPC de Tauri ─────────────────────────────┘
 ┌──────────────────────────── Núcleo Rust ───────────────────────────────┐
 │ openpl-core: sesiones, catálogo, compilación, ejecución, edición grilla│
-│ openpl-oracle: adaptador sobre crate `oracle` (ODPI-C / OCI)           │
+│ openpl-jdbc: proceso local y transporte JSON Lines                    │
+│ openpl-oracle: API Oracle de OpenPL implementada sobre JDBC Thin       │
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -115,9 +117,9 @@ y la grilla, y A los da maduros; Rust queda con todo lo específico de Oracle.
 - Editor: **CodeMirror 6** (más liviano y modular que Monaco y más fiable sobre
   WebKitGTK), con modo PL/SQL propio.
 - Grilla: **AG Grid Community** (MIT), con virtualización y edición en celda.
-- Driver: crate **`oracle`** (rust-oracle, sobre ODPI-C).
+- Driver: **JDBC Thin** oficial en un proceso Java local, administrado por una sesión Rust.
 - Cada operación de BD corre en un hilo/tarea por sesión; la interfaz nunca se
-  bloquea. Las consultas largas se pueden cancelar (`break` de OCI).
+  bloquea. Las consultas largas se cancelan mediante `Statement.cancel()` de JDBC.
 
 ## 7. Comportamiento detallado
 
@@ -284,9 +286,8 @@ y la grilla, y A los da maduros; Rust queda con todo lo específico de Oracle.
 | Refrescar explorador | Ctrl R |
 
 ## 8. Calidad y pruebas
-- Tests de integración del núcleo en CI Linux contra **Oracle XE 18c** en
-  contenedor, con Instant Client 19; lista de verificación manual contra 12c
-  antes de cada versión.
+- Tests automáticos en CI Linux y Windows sin conexión a una base. La validación Oracle
+  se realiza manualmente y en modo de solo lectura antes de cada versión.
 - Tests de `openpl-core` sin interfaz; tests de la interfaz con mocks del IPC.
 - Paquetes: instalador MSI/NSIS en Windows; AppImage y .deb en Linux.
 

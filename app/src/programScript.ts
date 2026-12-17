@@ -22,7 +22,7 @@ export function prepareProgramScript(
   return `SET DEFINE OFF\nSET SQLBLANKLINES ON\n${statement}\n/\nSHOW ERRORS ${kind} ${qualified}\n`;
 }
 
-/** Sentencia DDL para OCI: sin "/" ni comandos de SQL*Plus, conserva el ";" final del bloque. */
+/** Sentencia DDL Oracle: sin "/" ni comandos de SQL*Plus, conserva el ";" final del bloque. */
 export function compileStatement(
   source: string,
   kind: string,

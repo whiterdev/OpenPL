@@ -240,11 +240,10 @@ beforeEach(() => {
 
 vi.mock("./api", () => ({
   api: {
-    clientInfo: vi.fn(async () => ({
-      version: "19.0.0",
+    jdbcInfo: vi.fn(async () => ({
+      driver_version: "19.25",
+      runtime_ready: true,
       error: null,
-      help: "",
-      lib_dir: null,
     })),
     openProgramFile: vi.fn(),
     saveProgramFile: vi.fn(),

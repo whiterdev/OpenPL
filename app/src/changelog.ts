@@ -12,6 +12,19 @@ export interface Release {
 
 export const changelog: Release[] = [
   {
+    version: "1.0.0-beta.34",
+    date: "2026-12-17",
+    changes: [
+      "Consultar y editar datos desde el nombre de una tabla en los editores SQL y PL/SQL.",
+      "Retorno del foco al editor y formateo PL/SQL del documento o la selecci\u00f3n.",
+      "Conexi\u00f3n JDBC Thin con Java incluido y arranque en segundo plano.",
+    ],
+    tests: [
+      "Abrir el men\u00fa sobre una tabla, consultar sus datos y volver a la pesta\u00f1a anterior.",
+      "Seleccionar c\u00f3digo PL/SQL y pulsar Ctrl+Alt+L. Deshacer con Ctrl+Z.",
+    ],
+  },
+  {
     version: "1.0.0-beta.33",
     date: "2026-12-17",
     changes: [

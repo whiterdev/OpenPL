@@ -1,6 +1,8 @@
-//! Versiones de cliente/servidor Oracle y reglas de compatibilidad.
+//! Versiones de servidor y compatibilidad del driver Oracle JDBC Thin.
 
 use serde::Serialize;
+
+pub const JDBC_DRIVER_VERSION: DbVersion = DbVersion::new(19, 25, 0);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct DbVersion {
@@ -35,26 +37,14 @@ impl std::fmt::Display for DbVersion {
 
 const MIN_SERVER: DbVersion = DbVersion::new(12, 1, 0);
 
-/// Decide si la combinación cliente/servidor es soportada por OpenPL.
-pub fn check_compat(client: DbVersion, server: DbVersion) -> Compat {
+pub fn check_compat(_driver: DbVersion, server: DbVersion) -> Compat {
     if server < MIN_SERVER {
-        return Compat::Unsupported(format!(
+        Compat::Unsupported(format!(
             "OpenPL requiere Oracle 12.1 o superior; el servidor es {server}."
-        ));
+        ))
+    } else {
+        Compat::Supported
     }
-    if client.major >= 23 && server.major < 19 {
-        return Compat::Unsupported(format!(
-            "Instant Client {} no puede conectar a Oracle {server}. Instale Instant Client 19 o 21.",
-            client.major
-        ));
-    }
-    if (client.major == 12 && client >= MIN_SERVER) || (19..=21).contains(&client.major) {
-        return Compat::Supported;
-    }
-    Compat::Warn(format!(
-        "Instant Client {} no está probado con OpenPL; se recomienda 19 o 21.",
-        client.major
-    ))
 }
 
 #[cfg(test)]
@@ -62,58 +52,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ic19_con_12_1_soportado() {
+    fn jdbc_thin_19_25_acepta_oracle_12_1() {
         assert_eq!(
-            check_compat(DbVersion::new(19, 3, 0), DbVersion::new(12, 1, 0)),
+            check_compat(JDBC_DRIVER_VERSION, DbVersion::new(12, 1, 0)),
             Compat::Supported
         );
     }
 
     #[test]
-    fn ic21_con_19_soportado() {
-        assert_eq!(
-            check_compat(DbVersion::new(21, 13, 0), DbVersion::new(19, 0, 0)),
-            Compat::Supported
-        );
-    }
-
-    #[test]
-    fn servidor_11g_no_soportado() {
+    fn bloquea_servidores_anteriores_a_12_1() {
         assert!(matches!(
-            check_compat(DbVersion::new(19, 3, 0), DbVersion::new(11, 2, 0)),
+            check_compat(JDBC_DRIVER_VERSION, DbVersion::new(11, 2, 0)),
             Compat::Unsupported(_)
         ));
     }
 
     #[test]
-    fn ic23_con_servidor_12c_no_soportado() {
-        let c = check_compat(DbVersion::new(23, 4, 0), DbVersion::new(12, 2, 0));
-        assert_eq!(
-            c,
-            Compat::Unsupported(
-                "Instant Client 23 no puede conectar a Oracle 12.2.0. Instale Instant Client 19 o 21.".into()
-            )
-        );
-    }
-
-    #[test]
-    fn ic23_con_servidor_19_advertencia() {
-        assert!(matches!(
-            check_compat(DbVersion::new(23, 4, 0), DbVersion::new(19, 0, 0)),
-            Compat::Warn(_)
-        ));
-    }
-
-    #[test]
-    fn cliente_12_1_soportado() {
-        assert_eq!(
-            check_compat(DbVersion::new(12, 1, 0), DbVersion::new(12, 1, 0)),
-            Compat::Supported
-        );
-    }
-
-    #[test]
-    fn display_version() {
-        assert_eq!(DbVersion::new(19, 3, 0).to_string(), "19.3.0");
+    fn version_tiene_formato_de_usuario() {
+        assert_eq!(DbVersion::new(19, 25, 0).to_string(), "19.25.0");
     }
 }

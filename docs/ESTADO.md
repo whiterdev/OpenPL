@@ -1,8 +1,26 @@
 # Estado de OpenPL
 
-Última actualización: 2026-11-27 (beta 8: ícono de actualización y menú Nuevo; diseño del editor inteligente).
+Última actualización: 2026-12-17 (migración JDBC Thin en rama de trabajo; beta publicada sigue en 33).
 
 ## Resumen
+
+- Beta 34 en preparacion: menu de tablas y vistas en los editores, retorno del foco, formateo PL/SQL y sangria al escribir. Incluye la migracion JDBC Thin.
+
+- Auditoría JDBC Thin: se propaga el ping negativo como desconexión, se descarta un puente precargado que ya terminó y se limita la espera de precarga a cinco segundos. Los resultados OUT de tipo cursor indican si la vista es parcial. Los parámetros timestamp con desplazamiento conservan la zona y DBMS_OUTPUT se lee en lotes de hasta 100 líneas. La grilla SQL muestra hasta 4096 caracteres por CLOB con una marca de recorte. Falta validar estas rutas contra Oracle 12.1 y medir el efecto en consultas y carga del explorador.
+
+- La prueba manual anterior encontró que faltaba `org.openpl.bridge.Main`; en desarrollo, OpenPL ya fija el runtime y el JAR a `app/src-tauri/resources/jdbc`, mientras que en release usa los recursos empaquetados. La ruta de desarrollo está cubierta por pruebas y el puente respondió al protocolo local sin conexión. La validación contra Oracle queda a cargo del usuario; no se accedió a ninguna base.
+- Optimización JDBC Thin: el prefetch Oracle sube de 10 a 50 filas, alineado con la página de OpenPL; se activa la caché implícita de 32 sentencias y se quitaron consultas duplicadas de estado de transacción y DBMS_OUTPUT que el núcleo Rust ya realiza. El puente Java carga en segundo plano al iniciar OpenPL y se reutiliza en la primera conexión; también precarga el driver Oracle, sin abrir sesión. El usuario confirmó que la nueva compilación conecta rápido; queda medir consultas. El arranque local medido del puente era ~267 ms. La compilación Maven del puente (sin ejecutar pruebas), `cargo fmt --all --check` y la compilación Tauri debug pasaron. El agente no accedió a Oracle.
+- En `feat/jdbc-thin-migration`, el transporte Oracle pasa de ODPI-C/Instant Client a JDBC Thin
+  `ojdbc10` 19.25 mediante un puente Java local. El instalador incorpora un runtime Temurin 21
+  reducido; el usuario no instala Oracle Client ni Java. CI y Release preparan el puente/runtime.
+  No se subió la versión ni se publicó una beta. La validación contra un servidor Oracle real queda
+  pendiente; no se ejecutaron operaciones de base de datos durante esta migración.
+- Verificación local Windows: `cargo fmt --all --check`, Clippy, `cargo test --workspace` (sin
+  variables de conexión), Maven tests/package, TypeScript, 869 pruebas Vitest y build Tauri debug
+  pasaron. El puente Rust↔Java se probó sin base. Tauri generó un NSIS debug de 42,2 MiB, pero
+  terminó con error al faltar `TAURI_SIGNING_PRIVATE_KEY` para firmar el artefacto updater. El
+  empaquetador Linux pasó `bash -n`; falta ejecutarlo en Linux y validar JDBC de solo lectura con
+  una base Oracle autorizada.
 
 - Beta 33 reorganiza la edición de claves, restricciones, índices, privilegios y triggers por filas. Los selectores y diálogos salen de la celda correspondiente. [Comportamiento](behavior/editor-tablas.md).
 
@@ -68,7 +86,7 @@
 
 - La auditoría con `emil-design-eng` unificó el feedback de pulsación y corrigió navegación, foco y ancho del menú principal. [Auditoría](../anti-slop/audit-emil-design-eng-2026-11-24.md).
 
-- La consola admite entrada multilínea y resultados alineados. Los menús ajustan su ancho al contenido y el cliente Oracle 12c desde 12.1 figura como compatible.
+- La consola admite entrada multilínea y resultados alineados. Los menús ajustan su ancho al contenido; Oracle 12.1 es el mínimo de servidor previsto.
 
 - La consola ofrece `EDIT [esquema.]objeto` con sugerencias del catálogo y apertura en pestaña. [Comandos](behavior/comandos.md).
 - Compilar Spec o Body actualiza la marca de guardado de esa parte. El asterisco permanece si otra parte tiene cambios pendientes.
@@ -556,14 +574,14 @@ Las hace el usuario. Ningún agente compila ni escribe en la base de desarrollo.
 
 | Área | Qué hace |
 |---|---|
-| Cliente Oracle | Detecta Instant Client al arrancar; si falta o es de otra arquitectura muestra el error, la ayuda por SO y un campo para indicar la carpeta (se aplica al reiniciar). |
-| Compatibilidad | Reglas cliente/servidor: servidor < 12.1 o IC 23 contra servidor < 19 no conectan; IC 19–21 soportado; el resto conecta con advertencia (ícono en la barra de conexión). |
-| Errores | Códigos ORA/DPI clasificados (credenciales, clave expirada, servicio desconocido, conexión perdida, cliente) con mensajes cortos en español. |
+| JDBC Thin | Comprueba el runtime Temurin 21 y el puente en el arranque; el bundle los instala junto a la app. La conexión usa `ojdbc10` 19.25 por JDBC Thin. |
+| Compatibilidad | Oracle 12.1 es la versión mínima prevista; lee la versión del servidor y comprueba compatibilidad del driver JDBC con advertencia en la barra. |
+| Errores | Códigos ORA y SQLState clasificados (credenciales, clave expirada, servicio desconocido y conexión perdida) con mensajes cortos en español. |
 | Perfiles | JSON en `<config>/openpl/connections.json` sin contraseñas; contraseña opcional en el keyring del SO. Entorno Desarrollo / Calidad / Producción con color. |
 | Sesiones | Un hilo por conexión; detección de conexión perdida y botón Reconectar con el motivo si falla. |
 | Explorador | Carga por tipo al expandir, filtro literal (`_` y `%` no son comodines), Míos/Todos, "inválido", contador, virtualización con listas largas, refresco sin mezclar respuestas viejas. |
 | Interfaz | Barra de título con menús (Archivo, Editar, Buscar, Ver, Sesión, Herramientas, Ayuda), botón Nuevo (deshabilitado), conexión, estado de transacción, Commit/Rollback (deshabilitados). Atajos visibles y centralizados; F5/Ctrl R no recargan la ventana. |
-| CI | `.github/workflows/ci.yml`: Linux con Oracle XE 18c + Instant Client 19.23, y Windows. |
+| CI | `.github/workflows/ci.yml`: Linux y Windows empaquetan puente JDBC y runtime Temurin 21; las pruebas automáticas no conectan a bases Oracle. |
 
 ### Hecho después del plan 1
 

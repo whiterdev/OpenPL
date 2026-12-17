@@ -174,8 +174,8 @@ impl<C: Connector> Session<C> {
             let r = match conn.as_ref() {
                 Some(c) => f(c),
                 None => Err(DbError::from_code(
-                    Some("DPI-1010".into()),
-                    "DPI-1010: not connected",
+                    Some("ORA-03114".into()),
+                    "ORA-03114: not connected",
                 )),
             };
             let _ = otx.send(r);

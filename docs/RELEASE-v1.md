@@ -21,6 +21,10 @@ Los tipos compuestos se inicializan en el bloque. Las salidas CLOB se limitan a 
 
 El workflow [release.yml](../.github/workflows/release.yml) se dispara al subir un tag `v*`. Compila en Windows el instalador NSIS firmado, publica el release (pre-release si el tag tiene sufijo, como `-beta.5`) y reemplaza `latest.json` en el release fijo `updater`, que es el que lee el actualizador de la app.
 
+Los instaladores empaquetan el puente JDBC Thin y un runtime Temurin 21 reducido. El workflow prepara
+esos archivos con `scripts/package-jdbc-runtime.ps1`; el JDK solo se necesita durante la compilación,
+no en el equipo del usuario. No se descarga ni requiere Oracle Instant Client.
+
 1. Subir la versión en los tres lugares: `Cargo.toml`, `app/package.json` y `app/package-lock.json` (desde `app/`: `npm.cmd version 1.0.0-beta.N --no-git-tag-version`, que actualiza los dos) y `app/src-tauri/tauri.conf.json`. El test `la_version_es_la_misma_en_todos_lados` falla si difieren, y el workflow se detiene si el tag no coincide con `tauri.conf.json`.
 2. Agregar la entrada de la versión al principio de [`app/src/changelog.ts`](../app/src/changelog.ts): qué cambió y cómo probarlo, en frases cortas. La prueba `changelog.test.ts` falla si la versión de `app/package.json` no tiene entrada. Ese texto se ve en **Ayuda › Novedades**, en el diálogo de actualización y en el release de GitHub.
 3. Abrir el PR y hacer merge a `main`.

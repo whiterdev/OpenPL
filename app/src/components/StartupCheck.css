@@ -5,6 +5,3 @@
 .startup-card h1 { margin: 0; font-size: 16px; font-weight: 600; }
 .startup-err { margin: 0; display: flex; align-items: center; gap: 8px; color: var(--err); }
 .startup-help { margin: 0; color: var(--muted); line-height: 1.5; }
-.startup-dir { display: flex; flex-direction: column; gap: 6px; }
-.startup-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
-.startup-saved { margin-right: auto; color: var(--accent); }

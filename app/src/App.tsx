@@ -74,7 +74,7 @@ import {
 import {
   describeError,
   type ActiveConnection,
-  type ClientInfo,
+  type JdbcInfo,
   type ObjectInfo,
   type ProgramPart,
   type SessionState,
@@ -195,7 +195,7 @@ const isFieldKey = (e: KeyboardEvent) =>
   );
 
 export default function App() {
-  const [client, setClient] = useState<ClientInfo | null>(null);
+  const [jdbc, setJdbc] = useState<JdbcInfo | null>(null);
   const [inspection, setInspection] = useState<Inspection | null>(null);
   const [draft, setDraft] = useState<{ object: ObjectInfo; connection: ActiveConnection; action: "rename" | "account" } | null>(null);
   const [connections, setConnections] = useState<ActiveConnection[]>([]);
@@ -415,11 +415,11 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (!changelogPending || !client || showLogin || tool || updateOffer) return;
+    if (!changelogPending || !jdbc || showLogin || tool || updateOffer) return;
     setChangelogPending(false);
     markSeen(appVersion);
     setTool("changelog");
-  }, [changelogPending, client, showLogin, tool, updateOffer]);
+  }, [changelogPending, jdbc, showLogin, tool, updateOffer]);
 
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1320,12 +1320,12 @@ export default function App() {
     <img alt="" src={background.image} style={{ opacity: background.opacity / 100, filter: `blur(${background.blur}px)` }} />
   </div>;
 
-  if (!client)
+  if (!jdbc)
     return <div className={shellClass}>
       {backgroundLayer}
       <StartupCheck
         onReady={(i) => {
-          setClient(i);
+          setJdbc(i);
           setShowLogin(true);
         }}
       />
@@ -1618,6 +1618,8 @@ export default function App() {
                         catalog={tab.id === programId && tab.connection ? {
                           sessionId: tab.connection.sessionId,
                           owner: null,
+                          openData: (object, edit) => queryData(object, edit, false, tab.connection),
+                          openDdl: (object) => void onOpenObject(object, "definition", tab.connection),
                           openProgram: (object) => void onOpenObject(object, "view", tab.connection),
                         } : undefined}
                         openObject={(object, at) => void onOpenObject(object, "view", tab.connection, at)}
@@ -1708,6 +1710,8 @@ export default function App() {
                             ? {
                                 sessionId: editorConnection.sessionId,
                                 owner: tab.object?.owner ?? null,
+                                openData: (object, edit) => queryData(object, edit, false, editorConnection),
+                                openDdl: (object) => void onOpenObject(object, "definition", editorConnection),
                                 openProgram: (object) =>
                                   void onOpenObject(
                                     object,
@@ -1813,12 +1817,12 @@ export default function App() {
           </button>
         )}
         {active && <span>Oracle {active.serverVersion}</span>}
-        {client.version && <span>Instant Client {client.version}</span>}
+        <span>JDBC Thin {jdbc.driver_version}</span>
       </footer>
 
       {showLogin && (
         <LoginDialog
-          clientVersion={client.version}
+          jdbcVersion={jdbc.driver_version}
           onCancel={() => setShowLogin(false)}
           onConnected={(c) => {
             setConnections((cs) => [...cs, c]);

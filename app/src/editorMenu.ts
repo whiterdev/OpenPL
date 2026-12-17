@@ -1,6 +1,7 @@
 import type { EditorView } from "@codemirror/view";
 import { redo, redoDepth, selectAll, undo, undoDepth } from "@codemirror/commands";
 import { clipboard } from "./api";
+import { formatCode } from "./plsqlFormat";
 import { commands } from "./keymap";
 import type { ContextItem } from "./components/ContextMenu";
 
@@ -37,6 +38,8 @@ export function editorMenuItems(view: EditorView, { readOnly, extra = [] }: Edit
     { label: "Pegar", keys: "Ctrl+V", run: readOnly ? undefined : paste },
     { label: "Seleccionar todo", keys: "Ctrl+A", run: () => { selectAll(view); done(); } },
     "sep",
+    { label: text ? "Formatear selecci\u00f3n" : "Formatear documento", keys: commands.formatCode.keys,
+      run: readOnly ? undefined : () => { formatCode(view); done(); } },
     { label: commands.undo.label, keys: commands.undo.keys,
       run: readOnly || !undoDepth(view.state) ? undefined : history(undo) },
     { label: commands.redo.label, keys: commands.redo.keys,

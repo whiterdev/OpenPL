@@ -297,7 +297,7 @@ describe("menú contextual", () => {
     const view = open({ menuExtra: [{ label: "Solo lectura", checked: false, run: vi.fn() }] });
     fireEvent.contextMenu(view.contentDOM, { clientX: 100, clientY: 120 });
     const items = Array.from(menu().querySelectorAll(".menu-label"), (label) => label.textContent);
-    expect(items).toEqual(["Solo lectura", "Cortar", "Copiar", "Pegar", "Seleccionar todo", "Deshacer", "Rehacer"]);
+    expect(items).toEqual(["Solo lectura", "Cortar", "Copiar", "Pegar", "Seleccionar todo", "Formatear documento", "Deshacer", "Rehacer"]);
     expect(menu()).toHaveStyle({ top: "120px" });
     expect(screen.getByRole("menuitemcheckbox", { name: "Solo lectura" })).toHaveFocus();
   });

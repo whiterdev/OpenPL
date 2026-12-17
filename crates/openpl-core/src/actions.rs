@@ -124,7 +124,6 @@ pub fn recompile(
     match conn.raw().execute(&sql, &[]) {
         Ok(_) => Ok(RecompileResult { with_errors: false }),
         Err(e) => {
-            let e = DbError::from(e);
             if e.code.as_deref() == Some("ORA-24344") {
                 Ok(RecompileResult { with_errors: true })
             } else {

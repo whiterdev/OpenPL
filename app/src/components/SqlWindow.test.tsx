@@ -348,6 +348,7 @@ test("muestra un cursor de salida en una grilla de solo lectura", async () => {
   expect(grid).toHaveAttribute("aria-readonly", "true");
   expect(within(grid).getByRole("gridcell", { name: "ID 7" })).toBeVisible();
   expect(screen.getByText("1 fila mostrada")).toBeVisible();
+  expect(screen.getByText("Vista parcial")).toBeVisible();
 });
 
 test("puede omitir una entrada con valor por defecto y guardar la prueba", async () => {

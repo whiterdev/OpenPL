@@ -21,7 +21,7 @@ export interface ConnectParams {
 }
 
 export type ErrorKind =
-  | "ClientMissing"
+  | "JdbcRuntimeMissing"
   | "InvalidCredentials"
   | "PasswordExpired"
   | "AccountLocked"
@@ -136,11 +136,10 @@ export type Compat =
 
 export type SessionState = "Connected" | "Disconnected";
 
-export interface ClientInfo {
-  version: string | null;
-  error: DbError | null;
-  help: string;
-  lib_dir: string | null;
+export interface JdbcInfo {
+  driver_version: string;
+  runtime_ready: boolean;
+  error: string | null;
 }
 
 export interface ConnectResult {
