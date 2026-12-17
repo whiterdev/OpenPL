@@ -28,7 +28,8 @@ impl JdbcProcess {
     pub fn spawn(java: &Path, bridge_jar: &Path) -> Result<Self, BridgeError> {
         let mut child = Command::new(java)
             .arg("-jar")
-            .arg(bridge_jar)
+            // The Java launcher cannot load JAR classes through a Windows verbatim path.
+            .arg(dunce::simplified(bridge_jar))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

@@ -11,6 +11,8 @@ fn rust_y_java_intercambian_json_sin_conectarse_a_oracle() {
         return;
     }
 
+    // Tauri can return Windows verbatim paths for installed resources.
+    let bridge = bridge.canonicalize().expect("ruta absoluta del puente");
     let java = java_executable();
     let process = JdbcProcess::spawn(&java, &bridge).expect("el runtime Java inicia el puente");
     let error = process
