@@ -11,6 +11,7 @@ import {
 import {
   CaretDown,
   CheckCircle,
+  ClockCounterClockwise,
   GithubLogo,
   WarningCircle,
   MagnifyingGlass,
@@ -25,6 +26,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api } from "./api";
 import { loadLegacyBackground, loadWorkspaceBackground } from "./workspaceBackground";
 import { StartupCheck } from "./components/StartupCheck";
+import { WindowControls } from "./components/WindowControls";
 import { LoginDialog } from "./components/LoginDialog";
 import { ConnectionBar } from "./components/ConnectionBar";
 import { MenuBar, type MenuDef } from "./components/MenuBar";
@@ -1323,6 +1325,10 @@ export default function App() {
   if (!jdbc)
     return <div className={shellClass}>
       {backgroundLayer}
+      <header className="titlebar titlebar-startup" data-tauri-drag-region>
+        <span className="titlebar-brand" data-tauri-drag-region>OpenPL</span>
+        <WindowControls />
+      </header>
       <StartupCheck
         onReady={(i) => {
           setJdbc(i);
@@ -1335,7 +1341,7 @@ export default function App() {
     <ZoomContext.Provider value={zoom}>
     <div className={shellClass}>
       {backgroundLayer}
-      <header className="titlebar">
+      <header className="titlebar" data-tauri-drag-region>
         <Logo size={18} />
         <MenuBar menus={menus} onOpen={closeNewMenu} />
         <button
@@ -1404,7 +1410,7 @@ export default function App() {
           reconnectError={activeId ? reconnectErrors[activeId] : undefined}
           onNew={() => setShowLogin(true)}
         />
-        <div className="titlebar-center">
+        <div className="titlebar-center" data-tauri-drag-region>
           <button
             className="search"
             title="Buscar comando"
@@ -1463,6 +1469,7 @@ export default function App() {
           }
           void api.openRepository().catch((error: unknown) => showNotice(describeError(error).message, "error"));
         }}><GithubLogo size={16} aria-hidden /></button>
+        <WindowControls />
       </header>
 
       {showPalette && <CommandPalette actions={actions} onClose={() => setShowPalette(false)} />}
@@ -1512,11 +1519,21 @@ export default function App() {
           />
         )}
         <main className="workspace">
-          {active && workspaceOffer && <div className="workspace-restore" role="status">
-            <span>Restaurar {workspaceOffer.tabs.length} {workspaceOffer.tabs.length === 1 ? "pestaña" : "pestañas"}</span>
-            <button className="btn" onClick={() => void resolveWorkspace(active, workspaceOffer, true)}>Restaurar</button>
-            <button className="btn" onClick={() => void resolveWorkspace(active, workspaceOffer, false)}>Descartar</button>
-          </div>}
+          {active && workspaceOffer && <section className="workspace-restore" aria-labelledby="workspace-restore-title">
+            <header className="workspace-restore-heading">
+              <ClockCounterClockwise size={20} aria-hidden />
+              <div>
+                <h2 id="workspace-restore-title">Sesión anterior</h2>
+                <p role="status">{workspaceOffer.tabs.length === 1
+                  ? "1 pestaña guardada"
+                  : `${workspaceOffer.tabs.length} pestañas guardadas`}</p>
+              </div>
+            </header>
+            <footer className="workspace-restore-actions">
+              <button className="btn ghost" type="button" onClick={() => void resolveWorkspace(active, workspaceOffer, false)}>Descartar</button>
+              <button className="btn primary" type="button" onClick={() => void resolveWorkspace(active, workspaceOffer, true)}>Restaurar</button>
+            </footer>
+          </section>}
           {!active && !program && (
             <div className="empty">
               <p>Sin conexión</p>

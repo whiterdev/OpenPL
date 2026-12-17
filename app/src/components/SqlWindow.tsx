@@ -1231,57 +1231,59 @@ export function SqlWindow({
               </button>
             ))}
           </div>
-          {tab === "results" && (grid?.more || fetchingHere(grid?.cursor)) && (
-            <button className="btn sql-fetch-all" disabled={!actions.fetchAllRows} onClick={() => {
-              gridScroll.current?.focus();
-              actions.fetchAllRows?.();
-            }}>
-              {commands.fetchAllRows.label} <span className="kbd">{key("fetchAllRows")}</span>
-            </button>
-          )}
-          {tab === "results" && grid && (
-            <button className="btn" onClick={actions.exportData} disabled={!actions.exportData}>
-              Exportar CSV <span className="kbd">{key("exportData")}</span>
-            </button>
-          )}
-          {tab === "results" && grid && (
-            <button className="btn" aria-pressed={!!editSession} onClick={actions.editData} disabled={running || fetching || applying}>
-              {editSession ? <LockOpen size={14} aria-hidden /> : <Lock size={14} aria-hidden />}
-              {editSession ? "Editando" : "Editar"} <span className="kbd">{key("editData")}</span>
-            </button>
-          )}
-          {tab === "results" && grid && !command && <button className="btn" aria-pressed={rowForm} onClick={actions.rowForm}>
-            Formulario <span className="kbd">{key("rowForm")}</span>
-          </button>}
-          {tab === "results" && editSession && (
-            <>
-              <button className="ib" aria-label="Agregar fila" title="Agregar fila vacía" onClick={addRow} disabled={fetching || applying}>
-                <Plus size={15} aria-hidden />
+          <div className="sql-result-actions" role="group" aria-label="Acciones de resultados">
+            {tab === "results" && (grid?.more || fetchingHere(grid?.cursor)) && (
+              <button className="btn" disabled={!actions.fetchAllRows} onClick={() => {
+                gridScroll.current?.focus();
+                actions.fetchAllRows?.();
+              }}>
+                {commands.fetchAllRows.label} <span className="kbd">{key("fetchAllRows")}</span>
               </button>
-              <button className="ib" aria-label={selected?.scope === "all" ? "Borrar selección" : "Borrar fila"}
-                title={selected?.scope === "all" ? "Borrar selección (o recuperarla)" : "Borrar fila (o recuperarla)"}
-                onClick={deleteRow} disabled={!selected || fetching || applying}>
-                <Minus size={15} aria-hidden />
+            )}
+            {tab === "results" && grid && (
+              <button className="btn" onClick={actions.exportData} disabled={!actions.exportData}>
+                Exportar CSV <span className="kbd">{key("exportData")}</span>
               </button>
-              {count > 0 && <span className="program-muted">{plural(count, "pendiente", "pendientes")}</span>}
-              <button className="btn" disabled={!count || applying} onClick={() => {
-                setPending(emptyPending());
-                setConflicts(null);
-              }}>Descartar</button>
-              <button className="btn primary" disabled={!count || applying || fetching} onClick={actions.applyChanges}>
-                Aplicar cambios <span className="kbd">{key("applyChanges")}</span>
+            )}
+            {tab === "results" && grid && (
+              <button className="btn" aria-pressed={!!editSession} onClick={actions.editData} disabled={running || fetching || applying}>
+                {editSession ? <LockOpen size={14} aria-hidden /> : <Lock size={14} aria-hidden />}
+                {editSession ? "Editando" : "Editar"} <span className="kbd">{key("editData")}</span>
               </button>
-            </>
-          )}
-          {tab === "output" && output.length > 0 && (
-            <button className="ib" aria-label="Limpiar salida" title="Limpiar salida" onClick={clearOutput}>
-              <Trash size={15} aria-hidden />
+            )}
+            {tab === "results" && grid && !command && <button className="btn" aria-pressed={rowForm} onClick={actions.rowForm}>
+              Formulario <span className="kbd">{key("rowForm")}</span>
+            </button>}
+            {tab === "results" && editSession && (
+              <>
+                <button className="ib" aria-label="Agregar fila" title="Agregar fila vacía" onClick={addRow} disabled={fetching || applying}>
+                  <Plus size={15} aria-hidden />
+                </button>
+                <button className="ib" aria-label={selected?.scope === "all" ? "Borrar selección" : "Borrar fila"}
+                  title={selected?.scope === "all" ? "Borrar selección (o recuperarla)" : "Borrar fila (o recuperarla)"}
+                  onClick={deleteRow} disabled={!selected || fetching || applying}>
+                  <Minus size={15} aria-hidden />
+                </button>
+                {count > 0 && <span className="program-muted">{plural(count, "pendiente", "pendientes")}</span>}
+                <button className="btn" disabled={!count || applying} onClick={() => {
+                  setPending(emptyPending());
+                  setConflicts(null);
+                }}>Descartar</button>
+                <button className="btn primary" disabled={!count || applying || fetching} onClick={actions.applyChanges}>
+                  Aplicar cambios <span className="kbd">{key("applyChanges")}</span>
+                </button>
+              </>
+            )}
+            {tab === "output" && output.length > 0 && (
+              <button className="ib" aria-label="Limpiar salida" title="Limpiar salida" onClick={clearOutput}>
+                <Trash size={15} aria-hidden />
+              </button>
+            )}
+            <button className="btn sql-toggle-results" aria-expanded={!resultsCollapsed}
+              title={key("toggleSqlResults")} onClick={toggleResults}>
+              {resultsCollapsed ? "Mostrar resultados" : "Plegar resultados"}
             </button>
-          )}
-          <button className="btn sql-toggle-results" aria-expanded={!resultsCollapsed}
-            title={key("toggleSqlResults")} onClick={toggleResults}>
-            {resultsCollapsed ? "Mostrar resultados" : "Plegar resultados"}
-          </button>
+          </div>
         </div>
         {hasTestVariables && (
           <div role="tabpanel" id={`${tabPrefix}-panel-variables`} aria-label="Variables" hidden={resultsCollapsed || tab !== "variables"} className="sql-panel">

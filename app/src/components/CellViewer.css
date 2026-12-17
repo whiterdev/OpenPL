@@ -4,6 +4,7 @@
 
 .cell-viewer textarea {
     display: block;
+    box-sizing: border-box;
     resize: vertical;
     width: 100%;
     height: min(45vh, 360px);

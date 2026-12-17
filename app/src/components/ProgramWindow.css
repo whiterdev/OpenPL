@@ -14,10 +14,10 @@
     background: var(--s1);
     border-bottom: 1px solid var(--line);
 }
-.program-tabs { overflow-x: auto; }
-.program-toolbar { gap: 6px; padding: 4px 8px; flex-wrap: wrap; }
+.program-tabs { min-height: var(--ui-tab); overflow-x: auto; }
+.program-toolbar { gap: var(--ui-gap); padding: 4px var(--ui-inset); flex-wrap: wrap; }
 .program-toolbar [aria-pressed="true"] { background: var(--s3); }
-.program-parts { display: flex; align-self: stretch; margin: -4px 0; }
+.program-parts { display: flex; align-self: stretch; min-height: var(--ui-tab); margin: -4px 0; }
 .program-part {
     display: inline-flex;
     align-items: center;
@@ -37,6 +37,7 @@
     display: flex;
     align-items: center;
     flex-shrink: 0;
+    max-width: min(36ch, 100%);
     border-right: 1px solid var(--line);
     border-top: 2px solid transparent;
     padding-right: 3px;
@@ -53,7 +54,7 @@
     cursor: pointer;
     text-align: left;
 }
-.program-tab > button:first-child { padding: 5px 9px; }
+.program-tab > button:first-child { padding: 5px 9px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .program-tab > button:first-child:hover, .program-outline button:hover, .program-problems button:hover {
     background: var(--s2);
 }

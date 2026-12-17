@@ -53,7 +53,7 @@
 .td-err { display: flex; align-items: center; gap: 8px; padding: 6px 20px; font-size: 12.5px; color: var(--err); }
 
 .td-actions { display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
-.td-actions .btn { height: 30px; padding: 0 12px; }
+.td-actions .btn { height: var(--ui-dialog-control); padding: 0 12px; }
 .td-spacer { flex: 1; }
 
 @media (max-width: 640px) {

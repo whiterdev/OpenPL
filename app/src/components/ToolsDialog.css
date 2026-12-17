@@ -18,7 +18,8 @@
   color: var(--text);
   background: var(--s0);
   border: 1px solid var(--field-line);
-  border-radius: 4px;
+  border-radius: var(--ui-control-radius);
+  min-height: var(--ui-control);
   padding: 4px 6px;
 }
 .tools-dialog textarea {

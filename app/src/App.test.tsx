@@ -710,7 +710,9 @@ test("reconectar un perfil ofrece restaurar SQL sin ejecutarlo", async () => {
   const login = within(await screen.findByRole("dialog", { name: "Conectar a Oracle" }));
   fireEvent.click(await login.findByRole("button", { name: /^HR en DEV/ }));
   fireEvent.click(login.getByRole("button", { name: "Conectar" }));
-  expect(await screen.findByText("Restaurar 1 pestaña")).toBeVisible();
+  const restore = await screen.findByRole("region", { name: "Sesión anterior" });
+  expect(within(restore).getByText("1 pestaña guardada")).toBeVisible();
+  expect(within(restore).getByRole("button", { name: "Restaurar" })).toHaveClass("primary");
   fireEvent.click(screen.getByRole("button", { name: "Restaurar" }));
   expect(await screen.findByRole("textbox", { name: "SQL" })).toHaveTextContent("SELECT 1 FROM DUAL");
   expect(api.loadWorkspace).toHaveBeenCalledWith("11111111-1111-1111-1111-111111111111");

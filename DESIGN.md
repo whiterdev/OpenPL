@@ -45,6 +45,10 @@ Todo par nuevo de texto y fondo se mide con `contrast-check.py` de antislop-huma
 
 ## Forma y espacio
 
+- Las medidas comunes viven en `theme.css`: controles de 26 px, acciones de diálogo de 30 px, pestañas de 32 px y separación de 6 a 8 px. Reutilizarlas al crear una barra, un campo o un grupo de acciones.
+- Las pestañas internas usan texto secundario en reposo, fondo en hover y subrayado en la selección. La pestaña principal conserva el indicador del entorno en su borde superior.
+- En barras con pestañas y acciones, las pestañas parten del borde izquierdo y las acciones forman un grupo a la derecha. Las listas largas de pestañas se desplazan y las acciones pueden pasar a otra fila.
+
 - Filas de 22 a 24 px y barras de 26 a 38 px: densidad de IDE, mucha información visible sin desplazar.
 - Radio de 4 px en botones y campos, 3 px en filas, 6 px en menús y diálogos. Nada con forma de píldora.
 - Paneles separados por líneas de 1 px, sin tarjetas.

@@ -6,7 +6,7 @@
 .ob-scope button[aria-checked="true"] { background: var(--s1); color: var(--text); box-shadow: 0 0 0 1px var(--line2); }
 .ob-filter { margin: 8px 8px 6px; display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border-radius: 4px;
   background: var(--s1); border: 1px solid var(--field-line); color: var(--muted); }
-.ob-filter:focus-within { border-color: var(--accent); }
+.ob-filter:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
 .ob-filter input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); outline: none; font-size: 12.5px; }
 .ob-tree { flex: 1; min-height: 0; overflow: auto; padding: 0 4px 8px; font-size: 12.5px; }
 .ob-row { height: 24px; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; border-radius: 3px; cursor: pointer;

@@ -1,5 +1,5 @@
 .startup { height: 100%; display: flex; align-items: center; justify-content: center; background: var(--s1); }
-.startup-card { width: 560px; display: flex; flex-direction: column; gap: 14px; padding: 22px 24px; background: var(--s0);
+.startup-card { width: min(560px, calc(100% - 32px)); box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; padding: 22px 24px; background: var(--s0);
   border: 1px solid var(--line2); border-radius: 6px; }
 .startup-card header { display: flex; align-items: center; gap: 10px; }
 .startup-card h1 { margin: 0; font-size: 16px; font-weight: 600; }

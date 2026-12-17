@@ -12,6 +12,16 @@ export interface Release {
 
 export const changelog: Release[] = [
   {
+    version: "1.0.0-beta.39",
+    date: "2026-12-17",
+    changes: [
+      "La barra superior integra los controles de la ventana.",
+      "Las pesta\u00f1as, barras de acciones y campos usan medidas coherentes.",
+      "La sesi\u00f3n anterior tiene un panel propio para restaurar o descartar las pesta\u00f1as.",
+    ],
+    tests: ["Abrir OpenPL, revisar los controles de ventana y comparar las pesta\u00f1as de SQL, PL/SQL y el editor de tablas."],
+  },
+  {
     version: "1.0.0-beta.38",
     date: "2026-12-17",
     changes: [
