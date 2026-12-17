@@ -26,6 +26,8 @@ import { editorMenuItems } from "../editorMenu";
 import { ContextMenu, type ContextItem } from "./ContextMenu";
 import { isPackageKind, packageSnippet, packageSnippetItems } from "../packageSnippets";
 import { commands } from "../keymap";
+import { formatCode, newlineWithBlockIndent } from "../plsqlFormat";
+import { statementTables } from "../programCompletion";
 import { scriptReplacement } from "../autoReplace";
 
 export const programSyntax = HighlightStyle.define([
@@ -78,7 +80,7 @@ const editingCommands = new Set<Command>([
 ]);
 
 // lang-sql calcula sangría 0 en PL/SQL (tras "x := 1;" o un IF al final), así que Enter copia la de la línea.
-const enterKeepsIndent: KeyBinding[] = [{ key: "Enter", run: insertNewlineKeepIndent, shift: insertNewlineKeepIndent }];
+const enterKeepsIndent: KeyBinding[] = [{ key: "Enter", run: newlineWithBlockIndent, shift: insertNewlineKeepIndent }];
 
 // Sin los comandos que editan, para que solo lectura no tome Enter, Backspace ni Supr.
 const navigationKeymap = standardKeymap.filter((binding) => !binding.run || !editingCommands.has(binding.run));
@@ -191,7 +193,7 @@ export function ProgramEditor(props: Props) {
       icons: false,
       selectOnOpen: false,
     }),
-    locked ? [] : keymap.of([...indentKeys, ...enterKeepsIndent]),
+    locked ? [] : keymap.of([{ key: commands.formatCode.keys!, run: formatCode }, ...indentKeys, ...enterKeepsIndent]),
     keymap.of(locked ? navigationKeymap : standardKeymap),
   ], []);
 
@@ -235,12 +237,16 @@ export function ProgramEditor(props: Props) {
             const point = keyboard ? null : editor.posAndSideAtCoords({ x: event.clientX, y: event.clientY });
             const head = point ? point.pos : editor.state.selection.main.head;
             const line = keyboard || point ? editor.state.doc.lineAt(head).number : null;
-            if (open && point) {
-              const position = Math.max(0, point.pos + (point.assoc === -1 ? -1 : 0));
-              const reference = editorReference(editor.state, position);
+            if (open && (point || keyboard)) {
+              const position = Math.max(0, head + (point?.assoc === -1 ? -1 : 0));
+              const direct = editorReference(editor.state, position);
+              const aliases = direct && statementTables(editor.state.doc.toString(), position)
+                .filter(({ alias }) => alias === (direct.owner ?? direct.name));
+              const reference = aliases && aliases.length > 1 ? null : aliases?.[0]?.ref ?? direct;
               if (reference) {
                 setMenu(null);
-                open(reference, event.clientX, event.clientY, position);
+                const coords = keyboard ? editor.coordsAtPos(head) ?? editor.contentDOM.getBoundingClientRect() : null;
+                open(reference, coords?.left ?? event.clientX, coords?.bottom ?? event.clientY, position);
                 return true;
               }
             }

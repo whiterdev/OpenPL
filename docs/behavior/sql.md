@@ -47,3 +47,8 @@ Observación previa por uso normal: [observaciones-referencia.md](observaciones-
 - En una conexión de producción, la edición muestra el aviso "Editando datos de producción".
 - **Editar datos** en el explorador (tablas) abre la ventana con `SELECT * FROM esquema.tabla` en edición.
 - **Consultar datos** en el explorador (tablas, vistas, vistas materializadas) abre una ventana con `SELECT * FROM esquema.objeto` y la ejecuta.
+# Acciones sobre tablas desde el editor
+
+El menú contextual sobre una tabla ofrece **Consultar datos**, **Editar datos**, **Describir** y **Ver DDL**. Las vistas ofrecen consulta, descripción y DDL. Las acciones abren el objeto en la misma conexión de la pestaña. Si un alias coincide con más de una tabla, el editor abre su menú general.
+
+Al volver a una pestaña SQL, el foco vuelve al editor o a la grilla según el último control usado. **Ctrl+Alt+L** formatea la selección o el documento. Enter agrega sangría al abrir un bloque.

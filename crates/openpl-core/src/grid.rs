@@ -266,7 +266,6 @@ fn check(
     let mut rows = match conn.raw().query_named(&sql, &[("rid", &rowid)]) {
         Ok(rows) => rows,
         Err(e) => {
-            let e = DbError::from(e);
             if e.code.as_deref() == Some("ORA-00054") {
                 return Ok(Some(Conflict {
                     index,

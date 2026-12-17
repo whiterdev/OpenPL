@@ -124,7 +124,7 @@ describe("LoginDialog", () => {
 
   test("compat Warn conecta igual y entrega la advertencia", async () => {
     m.listProfiles.mockResolvedValue([]);
-    m.connect.mockResolvedValue({ ...ok, compat: { kind: "Warn", reason: "Instant Client 12 no está probado" } });
+    m.connect.mockResolvedValue({ ...ok, compat: { kind: "Warn", reason: "JDBC Thin 19.25 informa una advertencia" } });
     const onConnected = vi.fn();
     render(<LoginDialog onConnected={onConnected} />);
     await llenar();

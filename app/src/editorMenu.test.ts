@@ -36,7 +36,7 @@ describe("editorMenuItems", () => {
     const items = editorMenuItems(editor("select 1"), { readOnly: false });
     expect(items.filter((entry) => entry !== "sep").map((entry) => [entry.label, entry.keys])).toEqual([
       ["Cortar", "Ctrl+X"], ["Copiar", "Ctrl+C"], ["Pegar", "Ctrl+V"], ["Seleccionar todo", "Ctrl+A"],
-      ["Deshacer", "Ctrl+Z"], ["Rehacer", "Ctrl+Shift+Z"],
+      ["Formatear documento", "Ctrl+Alt+L"], ["Deshacer", "Ctrl+Z"], ["Rehacer", "Ctrl+Shift+Z"],
     ]);
   });
 

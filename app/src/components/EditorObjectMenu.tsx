@@ -9,6 +9,8 @@ export interface ObjectCatalog {
   sessionId: string;
   owner: string | null;
   openProgram: (object: ObjectInfo) => void;
+  openData?: (object: ObjectInfo, edit: boolean) => void;
+  openDdl?: (object: ObjectInfo) => void;
 }
 
 export interface ObjectRequest {
@@ -58,7 +60,15 @@ export function EditorObjectMenu({ request, catalog, onClose, onDescribe, onMess
     ...(navigation?.length ? [...navigation, "sep" as const] : []),
   ];
   if (object) {
-    if (tableTypes.has(object.object_type)) items.push({ label: "Describir", run: () => onDescribe(object) });
+    if (tableTypes.has(object.object_type)) {
+      const { openData, openDdl } = catalog;
+      if (openData) items.push({ label: "Consultar datos", run: () => openData(object, false) });
+      if (openData && object.object_type === "Table") {
+        items.push({ label: "Editar datos", run: () => openData(object, true) });
+      }
+      items.push({ label: "Describir", run: () => onDescribe(object) });
+      if (openDdl) items.push({ label: "Ver DDL", run: () => openDdl(object) });
+    }
     if (programTypes.has(object.object_type)) items.push({ label: "Ver fuente", run: () => catalog.openProgram(object) });
     items.push(
       { label: "Copiar nombre", run: () => void copy(object.name) },

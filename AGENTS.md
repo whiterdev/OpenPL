@@ -37,7 +37,8 @@ Si el diseño y `docs/ESTADO.md` se contradicen, manda `docs/ESTADO.md` (registr
    Cada entrega con interfaz cierra con el informe PASS/FAIL de antislop. Auditorías en `anti-slop/`.
 7. **Todo comando importante tiene atajo visible**, registrado en `app/src/keymap.ts`. Nunca
    definir un atajo en otro lado.
-8. Oracle **12.1** o superior; Instant Client **19 o 21** recomendado. Nada que dependa de 12.2+
+8. Oracle **12.1** o superior; acceso con JDBC Thin `ojdbc10` 19.25 y runtime Temurin 21 incluido
+   en el instalador. No instalar Oracle Client ni Java para usar OpenPL. Nada que dependa de 12.2+
    o 18c+ sin comprobar la versión del servidor.
 9. Sin telemetría. Red: solo la base de datos y el chequeo de actualizaciones (lee `latest.json`
    de GitHub, sin datos del usuario).
@@ -49,13 +50,12 @@ Si el diseño y `docs/ESTADO.md` se contradicen, manda `docs/ESTADO.md` (registr
 - Rust stable (`rustup`, toolchain `x86_64-pc-windows-msvc`).
 - Visual Studio Build Tools / Community con la carga "Desarrollo para el escritorio con C++".
 - Node.js 22+.
-- Oracle Instant Client 19 o 21 de 64 bits en el `PATH` (un cliente Oracle completo 12.1 también
-  funciona; la app muestra "cliente no probado").
+- JDK Temurin 21 para desarrollo y empaquetado. No se requiere instalar Java para usar el instalador.
 - En PowerShell con la política de ejecución restringida, usar `npm.cmd` / `npx.cmd` en vez de
   `npm` / `npx`.
 
-**Linux**: `build-essential libwebkit2gtk-4.1-dev libssl-dev librsvg2-dev libsecret-1-dev
-libaio1`, Rust, Node, Instant Client en `LD_LIBRARY_PATH`.
+**Linux**: `build-essential pkg-config libwebkit2gtk-4.1-dev libssl-dev librsvg2-dev libsecret-1-dev`,
+Rust, Node y JDK Temurin 21. No se configura `LD_LIBRARY_PATH` ni se instala Oracle Client.
 
 ## Comandos
 
@@ -65,7 +65,11 @@ Desde la raíz del repo:
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+scripts/package-jdbc-runtime.ps1 # Windows: compila el puente y arma el runtime JDBC Thin
 ```
+
+En Linux, usar `bash scripts/package-jdbc-runtime.sh`. Para abrir la app desde el código fuente,
+generar antes el runtime JDBC de la plataforma. El instalador de OpenPL ya lo incluye.
 
 Desde `app/`:
 
@@ -86,11 +90,13 @@ Antes de dar algo por terminado: las tres de Rust y las dos de `app/` en verde, 
 ## Mapa del código
 
 ```
-crates/openpl-oracle/   acceso a Oracle (crate `oracle` 0.6 / ODPI-C)
-  version.rs            DbVersion, Compat, check_compat (reglas cliente/servidor)
-  error.rs              DbError, ErrorKind, classify (códigos ORA/DPI → categorías)
-  client.rs             init_client, client_version, client_help
+crates/openpl-jdbc/     transporte JSON local entre Rust y el proceso JDBC Thin
+crates/openpl-oracle/   fachada Rust de Oracle sobre el puente JDBC Thin (sin OCI/ODPI-C)
+  version.rs            DbVersion, Compat, check_compat (reglas JDBC/servidor)
+  error.rs              DbError, ErrorKind, classify (códigos ORA/SQLState → categorías)
+  jdbc_runtime.rs       estado del runtime Temurin y del puente incluido
   connect.rs            ConnectParams (Debug oculta la clave), DbConn
+ jdbc-bridge/           puente Java local, JDBC Thin, empaquetado con Maven Wrapper
 crates/openpl-core/     lógica sin interfaz
   profiles.rs           ConnectionProfile, Environment, ProfileStore (JSON sin contraseñas)
   secrets.rs            SecretStore, KeyringStore, MemoryStore

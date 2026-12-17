@@ -1052,6 +1052,7 @@ export function SqlWindow({
   // Al abrir o volver a la pestaña el foco va al editor, salvo que ya esté dentro de la ventana o haya un diálogo.
   const root = useRef<HTMLElement>(null);
   const wasActive = useRef(false);
+  const lastEditorArea = useRef<"editor" | "results">("editor");
   useEffect(() => {
     const activated = active && !wasActive.current;
     wasActive.current = active;
@@ -1059,7 +1060,8 @@ export function SqlWindow({
     const focused = document.activeElement;
     if (focused && root.current?.contains(focused)) return;
     if (document.querySelector('[aria-modal="true"], dialog[open]')) return;
-    view.current?.focus();
+    if (lastEditorArea.current === "results" && gridScroll.current) gridScroll.current.focus();
+    else view.current?.focus();
   }, [active, command]);
 
   const offset = grid?.hiddenRowid ? 1 : 0;
@@ -1130,7 +1132,10 @@ export function SqlWindow({
     {confirmationDialog}</>;
 
   return (
-    <section ref={root} className="sql-window" aria-label="Ventana SQL">
+    <section ref={root} className="sql-window" aria-label="Ventana SQL" onFocusCapture={(event) => {
+      if (gridScroll.current?.contains(event.target)) lastEditorArea.current = "results";
+      else if (view.current?.contentDOM.contains(event.target)) lastEditorArea.current = "editor";
+    }}>
       <div className="program-toolbar">
         <button className="btn primary" onClick={actions.execute} disabled={running || fetching || applying}>
           <Play size={14} aria-hidden /> Ejecutar <span className="kbd">{key("execute")}</span>
@@ -1302,7 +1307,7 @@ export function SqlWindow({
                         onSelect={(cell) => setTestSelection((all) => ({ ...all, [bind.name]: cell }))}
                         onEdit={() => {}} fetching={false} fetchError={null} />
                     </div>
-                    {output.page.more && <span className="program-muted">{plural(output.page.rows.length, "fila mostrada", "filas mostradas")}</span>}
+                    {output.page.more && <span className="program-muted"><span>Vista parcial</span> · <span>{plural(output.page.rows.length, "fila mostrada", "filas mostradas")}</span></span>}
                   </> : output?.kind === "Error" ? <span role="alert">{output.message}</span>
                     : <output>{output ? output.value ?? "NULL" : "—"}</output>}
                 </section>

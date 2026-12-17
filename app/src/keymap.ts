@@ -47,6 +47,7 @@ export type CommandId =
   | "deleteLine"
   | "upperCase"
   | "lowerCase"
+  | "formatCode"
   | "editData"
   | "rowForm"
   | "applyChanges"
@@ -141,6 +142,7 @@ const list: Command[] = [
   { id: "deleteLine", label: "Borrar línea", keys: "Ctrl+Shift+K" },
   { id: "upperCase", label: "Mayúsculas", keys: "Ctrl+Shift+U" },
   { id: "lowerCase", label: "Minúsculas", keys: "Ctrl+Alt+U" },
+  { id: "formatCode", label: "Formatear", keys: "Ctrl+Alt+L" },
   { id: "editData", label: "Editar datos", keys: "Ctrl+E" },
   { id: "rowForm", label: "Vista de formulario", keys: "Alt+Shift+F" },
   { id: "applyChanges", label: "Aplicar cambios", keys: "Ctrl+Shift+Enter" },

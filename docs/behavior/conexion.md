@@ -3,12 +3,10 @@
 Redactado con palabras propias a partir del diseño (§7.1) y del mockup "4 · Conexión".
 
 ## Arranque
-- Al abrir, OpenPL comprueba el cliente Oracle.
-- Si no lo encuentra (DPI-1047 u otro error de carga): muestra el código, un mensaje corto,
-  la ayuda según el sistema operativo y un campo para indicar la carpeta del cliente.
-  "Guardar" la recuerda y pide reiniciar; "Reintentar" vuelve a comprobar. Si no se puede
-  guardar la carpeta, el error queda a la vista.
-- Si lo encuentra, pasa al diálogo de conexión.
+- Al abrir, OpenPL comprueba el runtime Temurin 21 y el puente JDBC Thin que vienen con el instalador.
+- Si falta uno, muestra "Conector JDBC no disponible" y el motivo. No ofrece seleccionar carpetas;
+  "Reintentar" vuelve a comprobarlos y una instalación reparada debe volver a incluir los recursos JDBC.
+- Si están disponibles, pasa al diálogo de conexión. El usuario no instala Oracle Client ni Java.
 
 ## Diálogo de conexión
 - Izquierda: perfiles guardados agrupados por entorno (Desarrollo, Calidad, Producción,
@@ -36,7 +34,7 @@ Redactado con palabras propias a partir del diseño (§7.1) y del mockup "4 · C
 
 ## Barra de conexiones
 - En la barra de título: la conexión activa con la franja de color de su entorno, su nombre
-  y la versión del servidor. Si la combinación cliente/servidor tiene advertencia, un ícono
+  y la versión del servidor. Si la combinación JDBC/servidor tiene advertencia, un ícono
   la indica (el texto en el tooltip).
 - Si la sesión se pierde: "Desconectado" y botón "Reconectar". Reconectar también reconecta
   las ventanas SQL de esa conexión; si alguna falla, el error queda en su pestaña.

@@ -113,6 +113,7 @@ export function ContextMenu({ x, y, label, items, onClose, width = 260, classNam
             disabled={!it.run}
             onClick={() => {
               onClose();
+              restoreFocus();
               it.run?.();
             }}
           >
