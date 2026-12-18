@@ -4,6 +4,8 @@
 
 ## Resumen
 
+- La grilla reserva ancho para el encabezado completo y el botón de ordenación, incluso con nombres que superan el tope de ancho para datos. Al desconectar, OpenPL pide confirmación y cierra las pestañas de esa conexión tras confirmar el cierre.
+
 - Revisión visual en la rama de la barra superior: medidas comunes de controles, pestañas SQL/PLSQL y de tablas con estados coherentes, campos de herramientas e inspector alineados y foco visible en consola, filtros y conexión. La guía está en [DESIGN.md](../DESIGN.md).
 
 - La barra de resultados SQL mantiene las pestañas a la izquierda y las acciones juntas a la derecha. Si falta espacio, las acciones pasan a otra fila dentro del panel.

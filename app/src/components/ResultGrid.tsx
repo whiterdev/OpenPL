@@ -51,12 +51,15 @@ const STATUS_LABEL: Record<RowStatus, string> = {
 const STATUS_ICON = { update: PencilSimple, delete: Minus, insert: Plus, conflict: WarningCircle };
 
 const columnWidth = (column: SqlColumn, rows: Cell[][], index: number, zoom: number) => {
-  let longest = column.name.length;
+  let longest = 0;
   for (const row of rows.slice(0, 100)) longest = Math.max(longest, (row[index] ?? "NULL").length);
-  return Math.round(Math.min(360, Math.max(64, longest * 7.5 + 20)) * zoom);
+  // Leave room for wide glyphs, both cell insets and the sort control.
+  const heading = Array.from(column.name).length * 13 * zoom + 42;
+  const cells = Math.min(360, Math.max(64, longest * 7.5 + 20)) * zoom;
+  return Math.ceil(Math.max(heading, cells));
 };
 const RESIZE = { min: 40, max: 1200, step: 16 };
-const clampWidth = (width: number) => Math.min(RESIZE.max, Math.max(RESIZE.min, Math.round(width)));
+const clampWidth = (width: number, max: number) => Math.min(max, Math.max(RESIZE.min, Math.round(width)));
 
 export function ResultGrid(props: Props) {
   const { queryKey, columns, rows: sourceRows, status: sourceStatus, isModified, editable, selected, onSelect, onEdit, fetching, fetchError } = props;
@@ -92,7 +95,7 @@ export function ResultGrid(props: Props) {
   const [resized, setResized] = useState<{ queryKey: number; columns: SqlColumn[]; widths: number[] } | null>(null);
   const widths = resized && resized.queryKey === queryKey && resized.columns === columns ? resized.widths : autoWidths;
   const setWidth = (index: number, width: number) =>
-    setResized({ queryKey, columns, widths: widths.map((w, i) => (i === index ? clampWidth(width) : w)) });
+    setResized({ queryKey, columns, widths: widths.map((w, i) => (i === index ? clampWidth(width, Math.max(RESIZE.max, autoWidths[i])) : w)) });
   const template = `${ROW_HEADER}px ${widths.map((w) => `${w}px`).join(" ")}`;
   const virtualized = rows.length > VIRTUALIZE_ABOVE;
   const virtual = useVirtualizer({
@@ -279,7 +282,7 @@ export function ResultGrid(props: Props) {
                 {sort?.column !== i ? <ArrowsDownUp size={12} /> : sort.direction === "asc" ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
               </button>
               <div role="separator" aria-orientation="vertical" aria-label={`Ancho de ${c.name}`} tabIndex={0}
-                className="sql-col-resizer" aria-valuemin={RESIZE.min} aria-valuemax={RESIZE.max} aria-valuenow={widths[i]}
+                className="sql-col-resizer" aria-valuemin={RESIZE.min} aria-valuemax={Math.max(RESIZE.max, autoWidths[i])} aria-valuenow={widths[i]}
                 onDoubleClick={() => setWidth(i, autoWidths[i])}
                 onKeyDown={(event) => {
                   const step = { ArrowLeft: -RESIZE.step, ArrowRight: RESIZE.step }[event.key];

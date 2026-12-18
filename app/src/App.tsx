@@ -514,10 +514,15 @@ export default function App() {
   }, []);
 
   async function disconnect(id: string) {
-    if (
-      programs.some((tab) => tab.connection?.sessionId === id && tab.sql?.transaction) &&
-      !window.confirm("Hay transacciones abiertas. ¿Desconectar con rollback?")
-    ) return;
+    const tabs = programs.filter((tab) => tab.connection?.sessionId === id);
+    const name = connections.find((connection) => connection.sessionId === id)?.label;
+    const warnings = [
+      tabs.length === 1 ? "Se cerrar\u00e1 1 pesta\u00f1a de esta conexi\u00f3n."
+        : tabs.length > 1 ? `Se cerrar\u00e1n ${tabs.length} pesta\u00f1as de esta conexi\u00f3n.` : "",
+      tabs.some((tab) => tab.dirty || tabPending(tab)) ? "Se perder\u00e1n los cambios sin guardar." : "",
+      tabs.some((tab) => tab.sql?.transaction) ? "Las transacciones abiertas se revertir\u00e1n." : "",
+    ].filter(Boolean);
+    if (!window.confirm([`\u00bfDesconectar${name ? ` ${name}` : ""}?`, ...warnings].join("\n"))) return;
     try {
       await api.disconnect(id);
     } catch (error) {
@@ -532,14 +537,18 @@ export default function App() {
       }
       return next;
     });
-    setPrograms((current) => current.map((tab) =>
-      tab.connection?.sessionId === id && tab.sql?.transaction
-        ? { ...tab, sql: { ...tab.sql, transaction: false } }
-        : tab,
-    ));
+    for (const tab of tabs) {
+      delete gridPending.current[tab.id];
+      workspaceTexts.current.delete(tab.id);
+      if (tab.sql) sqlCatalogs.current.delete(tab.sql.sessionId);
+    }
+    setPrograms((current) => current.filter((tab) => tab.connection?.sessionId !== id));
+    setProgramId((current) => tabs.some((tab) => tab.id === current)
+      ? programs.find((tab) => tab.connection?.sessionId !== id)?.id ?? null
+      : current);
     const rest = connections.filter((c) => c.sessionId !== id);
-    setConnections(rest);
-    setActiveId(rest[0]?.sessionId ?? null);
+    setConnections((current) => current.filter((c) => c.sessionId !== id));
+    setActiveId((current) => current === id ? rest[0]?.sessionId ?? null : current);
     if (rest.length === 0) setShowLogin(true);
   }
 

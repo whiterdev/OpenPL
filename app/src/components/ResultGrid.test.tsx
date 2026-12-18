@@ -185,25 +185,25 @@ const handle = (name: string) => screen.getByRole("separator", { name: `Ancho de
 
 test("arrastrar el borde del encabezado cambia el ancho de la columna", () => {
   render(grid());
-  expect(header().style.gridTemplateColumns).toBe("64px 64px 65px");
+  expect(header().style.gridTemplateColumns).toBe("64px 68px 120px");
   fireEvent.pointerDown(handle("NOMBRE"), { clientX: 100, pointerId: 1 });
   fireEvent.pointerMove(window, { clientX: 200, pointerId: 1 });
   fireEvent.pointerUp(window, { pointerId: 1 });
-  expect(header().style.gridTemplateColumns).toBe("64px 64px 165px");
-  expect(screen.getAllByRole("row")[1].style.gridTemplateColumns).toBe("64px 64px 165px");
-  expect(handle("NOMBRE")).toHaveAttribute("aria-valuenow", "165");
+  expect(header().style.gridTemplateColumns).toBe("64px 68px 220px");
+  expect(screen.getAllByRole("row")[1].style.gridTemplateColumns).toBe("64px 68px 220px");
+  expect(handle("NOMBRE")).toHaveAttribute("aria-valuenow", "220");
   fireEvent.pointerMove(window, { clientX: 900, pointerId: 1 });
-  expect(header().style.gridTemplateColumns).toBe("64px 64px 165px");
+  expect(header().style.gridTemplateColumns).toBe("64px 68px 220px");
 });
 
 test("el arrastre respeta el mínimo y el máximo", () => {
   render(grid());
   fireEvent.pointerDown(handle("ID"), { clientX: 500, pointerId: 1 });
   fireEvent.pointerMove(window, { clientX: 0, pointerId: 1 });
-  expect(header().style.gridTemplateColumns).toBe("64px 40px 65px");
+  expect(header().style.gridTemplateColumns).toBe("64px 40px 120px");
   fireEvent.pointerMove(window, { clientX: 5000, pointerId: 1 });
   fireEvent.pointerUp(window, { pointerId: 1 });
-  expect(header().style.gridTemplateColumns).toBe("64px 1200px 65px");
+  expect(header().style.gridTemplateColumns).toBe("64px 1200px 120px");
 });
 
 test("doble clic en el borde restaura el ancho automático", () => {
@@ -212,28 +212,28 @@ test("doble clic en el borde restaura el ancho automático", () => {
   fireEvent.pointerMove(window, { clientX: 300, pointerId: 1 });
   fireEvent.pointerUp(window, { pointerId: 1 });
   fireEvent.doubleClick(handle("NOMBRE"));
-  expect(header().style.gridTemplateColumns).toBe("64px 64px 65px");
+  expect(header().style.gridTemplateColumns).toBe("64px 68px 120px");
 });
 
 test("las flechas en el borde cambian el ancho sin mover la celda", () => {
   const onSelect = vi.fn();
   render(grid(1, onSelect));
   fireEvent.keyDown(handle("NOMBRE"), { key: "ArrowRight" });
-  expect(header().style.gridTemplateColumns).toBe("64px 64px 81px");
+  expect(header().style.gridTemplateColumns).toBe("64px 68px 136px");
   fireEvent.keyDown(handle("NOMBRE"), { key: "ArrowLeft" });
   fireEvent.keyDown(handle("NOMBRE"), { key: "ArrowLeft" });
-  expect(header().style.gridTemplateColumns).toBe("64px 64px 49px");
+  expect(header().style.gridTemplateColumns).toBe("64px 68px 104px");
   expect(onSelect).not.toHaveBeenCalled();
 });
 
 test("una consulta nueva reinicia los anchos", () => {
   const { rerender } = render(grid(1));
   fireEvent.keyDown(handle("NOMBRE"), { key: "ArrowRight" });
-  expect(header().style.gridTemplateColumns).toBe("64px 64px 81px");
+  expect(header().style.gridTemplateColumns).toBe("64px 68px 136px");
   rerender(grid(1));
-  expect(header().style.gridTemplateColumns).toBe("64px 64px 81px");
+  expect(header().style.gridTemplateColumns).toBe("64px 68px 136px");
   rerender(grid(2));
-  expect(header().style.gridTemplateColumns).toBe("64px 64px 65px");
+  expect(header().style.gridTemplateColumns).toBe("64px 68px 120px");
 });
 
 test("con zoom las filas y columnas crecen en proporción", () => {
