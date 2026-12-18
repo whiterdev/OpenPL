@@ -966,11 +966,12 @@ test.each(["cerrar", "desconectar"])("%s con transacción SQL abierta pide confi
       disconnect();
       expect(confirm).toHaveBeenCalledTimes(1);
       expect(api.disconnect).not.toHaveBeenCalled();
+      expect(editor).toBeInTheDocument();
       confirm.mockReturnValue(true);
       vi.mocked(api.disconnect).mockResolvedValue();
       disconnect();
-      expect(await screen.findByText("Sesión desconectada")).toBeVisible();
-      expect(editor).toBeInTheDocument();
+      await waitFor(() => expect(editor).not.toBeInTheDocument());
+      expect(api.disconnect).toHaveBeenCalledOnce();
     } finally {
       confirm.mockRestore();
     }

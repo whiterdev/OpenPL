@@ -12,6 +12,15 @@ export interface Release {
 
 export const changelog: Release[] = [
   {
+    version: "1.0.0-beta.40",
+    date: "2026-12-18",
+    changes: [
+      "La grilla reserva espacio para los nombres completos de las columnas.",
+      "Al desconectar, OpenPL confirma y cierra solo las pesta\u00f1as de esa conexi\u00f3n.",
+    ],
+    tests: ["Abrir resultados con encabezados largos y probar cancelar y confirmar la desconexi\u00f3n."],
+  },
+  {
     version: "1.0.0-beta.39",
     date: "2026-12-17",
     changes: [
