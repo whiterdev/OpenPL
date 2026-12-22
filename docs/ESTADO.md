@@ -1,6 +1,19 @@
 # Estado de OpenPL
 
-Última actualización: 2026-12-17 (migración JDBC Thin en rama de trabajo; beta publicada sigue en 33).
+Última actualización: 2026-12-22 (vuelta a OCI en rama de trabajo sobre beta 40).
+
+## Transporte Oracle y sesiones
+
+La rama `fix/oci-session-health` recupera OCI/ODPI-C desde Rust sobre la base de beta 40.
+Las ventanas, los editores y los perfiles conservan el comportamiento actual. El equipo que ejecuta
+OpenPL requiere Oracle Instant Client instalado por separado.
+
+**Sesión > Comprobar conexión** habilita un ping OCI cada 60 segundos y al recuperar el foco.
+**Comprobar todas las sesiones** incluye las sesiones SQL asociadas a cada conexión. Ambas opciones
+se guardan localmente. Se omiten las sesiones ocupadas. Si hay un corte, la aplicación lo indica y
+ofrece reconectar, sin volver a ejecutar operaciones. Falta verificar el comportamiento con el firewall
+del entorno del usuario.
+
 
 ## Resumen
 
@@ -590,7 +603,7 @@ Las hace el usuario. Ningún agente compila ni escribe en la base de desarrollo.
 
 | Área | Qué hace |
 |---|---|
-| JDBC Thin | Comprueba el runtime Temurin 21 y el puente en el arranque; el bundle los instala junto a la app. La conexión usa `ojdbc10` 19.25 por JDBC Thin. |
+| OCI | Usa Oracle Instant Client instalado por separado y comprueba su disponibilidad al iniciar. |
 | Compatibilidad | Oracle 12.1 es la versión mínima prevista; lee la versión del servidor y comprueba compatibilidad del driver JDBC con advertencia en la barra. |
 | Errores | Códigos ORA y SQLState clasificados (credenciales, clave expirada, servicio desconocido y conexión perdida) con mensajes cortos en español. |
 | Perfiles | JSON en `<config>/openpl/connections.json` sin contraseñas; contraseña opcional en el keyring del SO. Entorno Desarrollo / Calidad / Producción con color. |

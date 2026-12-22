@@ -32,10 +32,10 @@ function dbLabel(db: string): string {
 interface Props {
   onConnected: (c: ActiveConnection) => void;
   onCancel?: () => void;
-  jdbcVersion?: string | null;
+  clientVersion?: string | null;
 }
 
-export function LoginDialog({ onConnected, onCancel, jdbcVersion }: Props) {
+export function LoginDialog({ onConnected, onCancel, clientVersion }: Props) {
   const [profiles, setProfiles] = useState<ConnectionProfile[]>([]);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<ConnectionProfile | null>(null);
@@ -261,10 +261,10 @@ export function LoginDialog({ onConnected, onCancel, jdbcVersion }: Props) {
         <form className="login-form" onSubmit={(e) => void connect(e)}>
           <div className="login-head">
             <h1 id="login-title">Conectar a Oracle</h1>
-            {jdbcVersion && (
+            {clientVersion && (
               <span className="login-client">
                 <CheckCircle size={14} aria-hidden />
-                JDBC Thin {jdbcVersion}
+                Instant Client {clientVersion}
               </span>
             )}
           </div>

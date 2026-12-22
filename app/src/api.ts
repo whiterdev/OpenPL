@@ -5,7 +5,7 @@ import type { EditorReference } from "./editorReference";
 import type { RoutineOverload, TestOutputBind } from "./routineTest";
 import type { TableSection } from "./tableEditor";
 import type {
-  JdbcInfo,
+  ClientInfo,
   CompletionObject,
   CompletionScope,
   BindValue,
@@ -34,7 +34,8 @@ export const api = {
     invoke<{ columns: SqlColumn[]; rows: QueryPage["rows"] }>("table_metadata", { sessionId, owner, name, section }),
   routineOverloads: (sessionId: string, owner: string, packageName: string | null, name: string) =>
     invoke<RoutineOverload[]>("routine_overloads", { sessionId, owner, package: packageName, name }),
-  jdbcInfo: () => invoke<JdbcInfo>("jdbc_info"),
+  clientInfo: () => invoke<ClientInfo>("client_info"),
+  setClientDir: (dir: string | null) => invoke<void>("set_client_dir", { dir }),
   listProfiles: () => invoke<ConnectionProfile[]>("list_profiles"),
   saveProfile: (profile: ConnectionProfile, password: string | null) =>
     invoke<void>("save_profile", { profile, password }),

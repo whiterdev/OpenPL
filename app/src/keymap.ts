@@ -54,6 +54,8 @@ export type CommandId =
   | "connect"
   | "disconnect"
   | "reconnect"
+  | "checkConnection"
+  | "checkAllSessions"
   | "toggleExplorer"
   | "refreshExplorer"
   | "searchSchema"
@@ -149,6 +151,8 @@ const list: Command[] = [
   { id: "connect", label: "Conectar", keys: "Ctrl+Shift+L" },
   { id: "disconnect", label: "Desconectar" },
   { id: "reconnect", label: "Reconectar" },
+  { id: "checkConnection", label: "Comprobar conexión" },
+  { id: "checkAllSessions", label: "Comprobar todas las sesiones" },
   {
     id: "toggleExplorer",
     label: "Mostrar u ocultar explorador",

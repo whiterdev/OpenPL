@@ -20,16 +20,6 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libssl-dev librsvg2-dev libsecret-1-dev \
             libayatana-appindicator3-dev build-essential pkg-config
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-          cache: maven
-          cache-dependency-path: jdbc-bridge/pom.xml
-
-      - name: Puente JDBC Thin y runtime incluido
-        run: bash scripts/package-jdbc-runtime.sh
-
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -60,17 +50,6 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-          cache: maven
-          cache-dependency-path: jdbc-bridge/pom.xml
-
-      - name: Puente JDBC Thin y runtime incluido
-        shell: pwsh
-        run: ./scripts/package-jdbc-runtime.ps1
 
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2

@@ -1,13 +1,21 @@
 //! Comandos IPC. La lógica vive en funciones `*_impl` testeables sin Tauri.
 
-use crate::state::AppState;
+use crate::state::{AppSettings, AppState};
 use openpl_core::catalog::{ObjectInfo, ObjectType, Scope};
 use openpl_core::session::{Connector, SessionId, SessionState};
 use openpl_core::workspace::Workspace;
 use openpl_core::{ConnectionProfile, CoreError};
-use openpl_oracle::{Compat, ConnectParams, DbError, JdbcInfo, JDBC_DRIVER_VERSION};
+use openpl_oracle::{Compat, ConnectParams, DbError};
 use serde::Serialize;
 use uuid::Uuid;
+
+#[derive(Debug, Serialize)]
+pub struct ClientInfo {
+    pub version: Option<String>,
+    pub error: Option<DbError>,
+    pub help: String,
+    pub lib_dir: Option<String>,
+}
 
 #[derive(Debug, Serialize)]
 pub struct ConnectResult {
@@ -16,9 +24,34 @@ pub struct ConnectResult {
     pub compat: Compat,
 }
 
-pub fn jdbc_info_impl() -> JdbcInfo {
-    openpl_oracle::jdbc_info()
+pub fn client_info_impl<C: Connector>(st: &AppState<C>) -> ClientInfo {
+    let lib_dir = AppSettings::load(&st.settings_path).oracle_client_dir;
+    let help = openpl_oracle::client_help().to_string();
+    match (st.client_version)() {
+        Ok(v) => ClientInfo {
+            version: Some(v.to_string()),
+            error: None,
+            help,
+            lib_dir,
+        },
+        Err(e) => ClientInfo {
+            version: None,
+            error: Some(e),
+            help,
+            lib_dir,
+        },
+    }
 }
+
+pub fn set_client_dir_impl<C: Connector>(
+    st: &AppState<C>,
+    dir: Option<String>,
+) -> Result<(), CoreError> {
+    let mut s = AppSettings::load(&st.settings_path);
+    s.oracle_client_dir = dir.filter(|d| !d.trim().is_empty());
+    s.save(&st.settings_path)
+}
+
 pub fn list_profiles_impl<C: Connector>(
     st: &AppState<C>,
 ) -> Result<Vec<ConnectionProfile>, CoreError> {
@@ -56,6 +89,7 @@ pub async fn connect_impl<C: Connector>(
     st: &AppState<C>,
     params: ConnectParams,
 ) -> Result<ConnectResult, CoreError> {
+    let client = (st.client_version)()?;
     let id = tokio::time::timeout(std::time::Duration::from_secs(20), st.sessions.open(params))
         .await
         .map_err(|_| {
@@ -68,7 +102,7 @@ pub async fn connect_impl<C: Connector>(
         })??;
     let session = st.sessions.get(id)?;
     let server = session.run(|c| Ok(C::server_version(c))).await?;
-    let compat = openpl_oracle::check_compat(JDBC_DRIVER_VERSION, server);
+    let compat = openpl_oracle::check_compat(client, server);
     if let Compat::Unsupported(reason) = &compat {
         st.sessions.close(id);
         return Err(CoreError::Db(DbError {
@@ -132,8 +166,13 @@ pub async fn list_objects_impl(
 type St<'a> = tauri::State<'a, AppState>;
 
 #[tauri::command]
-pub fn jdbc_info() -> JdbcInfo {
-    jdbc_info_impl()
+pub fn client_info(st: St<'_>) -> ClientInfo {
+    client_info_impl(&st)
+}
+
+#[tauri::command]
+pub fn set_client_dir(st: St<'_>, dir: Option<String>) -> Result<(), CoreError> {
+    set_client_dir_impl(&st, dir)
 }
 
 #[tauri::command]
@@ -776,13 +815,15 @@ mod tests {
 
     fn state(
         server: DbVersion,
-        _client: Result<DbVersion, DbError>,
+        client: Result<DbVersion, DbError>,
     ) -> (tempfile::TempDir, AppState<FakeConnector>) {
         let dir = tempfile::tempdir().unwrap();
         let st = AppState {
             profiles: ProfileStore::new(dir.path().join("connections.json")),
             secrets: Arc::new(MemoryStore::default()),
             sessions: SessionManager::new(Arc::new(FakeConnector::new(server))),
+            client_version: Box::new(move || client.clone()),
+            settings_path: dir.path().join("settings.json"),
             workspaces: openpl_core::workspace::WorkspaceStore::new(dir.path().join("workspace")),
         };
         (dir, st)
@@ -870,6 +911,29 @@ mod tests {
         assert!(st.sessions.get(main).is_ok());
     }
 
+    #[test]
+    fn client_info_sin_cliente_no_falla() {
+        let missing = DbError::from_code(
+            Some("DPI-1047".into()),
+            "DPI-1047: Cannot locate a 64-bit Oracle Client library",
+        );
+        let (_d, st) = state(DbVersion::new(19, 0, 0), Err(missing));
+        let info = client_info_impl(&st);
+        assert_eq!(info.version, None);
+        assert_eq!(info.error.unwrap().kind, ErrorKind::ClientMissing);
+        assert!(!info.help.is_empty());
+    }
+
+    #[test]
+    fn set_client_dir_guarda_preferencia() {
+        let (_d, st) = state(DbVersion::new(19, 0, 0), Ok(DbVersion::new(19, 21, 0)));
+        set_client_dir_impl(&st, Some("C:\\oracle\\ic19".into())).unwrap();
+        assert_eq!(
+            client_info_impl(&st).lib_dir.as_deref(),
+            Some("C:\\oracle\\ic19")
+        );
+    }
+
     struct SlowConnector {
         gate: Arc<(std::sync::Mutex<bool>, std::sync::Condvar)>,
         dropped: Arc<std::sync::atomic::AtomicUsize>,
@@ -911,6 +975,8 @@ mod tests {
                 gate: gate.clone(),
                 dropped: dropped.clone(),
             })),
+            client_version: Box::new(|| Ok(DbVersion::new(19, 21, 0))),
+            settings_path: dir.path().join("settings.json"),
             workspaces: openpl_core::workspace::WorkspaceStore::new(dir.path().join("workspace")),
         });
 

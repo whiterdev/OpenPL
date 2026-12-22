@@ -45,13 +45,6 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-          cache: maven
-          cache-dependency-path: jdbc-bridge/pom.xml
-
       - name: Título y notas
         id: notas
         shell: bash
@@ -86,10 +79,6 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-
-      - name: Puente JDBC Thin y runtime incluido
-        shell: pwsh
-        run: ./scripts/package-jdbc-runtime.ps1
 
       - name: Tests Rust (las pruebas live hacen SKIP)
         run: cargo test --workspace

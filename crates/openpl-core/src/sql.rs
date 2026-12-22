@@ -215,14 +215,12 @@ fn read_test_output(
         }
         TestOutputKind::Cursor => {
             let cursor: Option<RefCursor> = stmt.bind_value(name)?;
-            let Some(cursor) = cursor else {
+            let Some(mut cursor) = cursor else {
                 return Ok(TestOutputValue::Scalar { value: None });
             };
-            let more = cursor.more;
             let rows = cursor.query()?;
             let columns = result_columns(rows.column_info());
-            let mut page = read_page(&mut rows.peekable(), size, |row| row_cells(&row))?;
-            page.more |= more;
+            let page = read_page(&mut rows.peekable(), size, |row| row_cells(&row))?;
             Ok(TestOutputValue::Cursor { columns, page })
         }
     }
@@ -326,8 +324,11 @@ fn binary_label(t: &OracleType) -> Option<&'static str> {
 pub(crate) struct NumberText(pub(crate) String);
 
 impl ToSql for NumberText {
-    fn bind_input(&self) -> oracle::sql_type::BindInput {
-        oracle::sql_type::BindInput::input("Number", serde_json::json!(self.0))
+    fn oratype(&self, _conn: &oracle::Connection) -> oracle::Result<OracleType> {
+        Ok(OracleType::Number(0, -127))
+    }
+    fn to_sql(&self, val: &mut oracle::SqlValue) -> oracle::Result<()> {
+        val.set(&self.0.as_str())
     }
 }
 
@@ -455,7 +456,21 @@ pub fn enable_output(conn: &DbConn) -> Result<(), DbError> {
 }
 
 pub fn read_output(conn: &DbConn) -> Result<Vec<String>, DbError> {
-    conn.raw().read_output(OUTPUT_LIMIT)
+    let mut stmt = conn
+        .raw()
+        .statement("BEGIN DBMS_OUTPUT.GET_LINE(:1, :2); END;")
+        .build()?;
+    let mut lines = Vec::new();
+    while lines.len() < OUTPUT_LIMIT {
+        stmt.execute(&[&OracleType::Varchar2(32767), &OracleType::Number(0, 0)])?;
+        let status: i32 = stmt.bind_value(2)?;
+        if status != 0 {
+            break;
+        }
+        let line: Option<String> = stmt.bind_value(1)?;
+        lines.push(line.unwrap_or_default());
+    }
+    Ok(lines)
 }
 
 /// Ejecuta una sentencia. Una consulta deja su cursor abierto para `fetch`.
@@ -516,6 +531,7 @@ pub fn execute_with_outputs(
         }
     } else {
         if let Err(error) = stmt.execute_named(&named) {
+            let error = DbError::from(error);
             if error.kind == ErrorKind::ConnectionLost {
                 return Err(error);
             }

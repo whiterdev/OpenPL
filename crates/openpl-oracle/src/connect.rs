@@ -1,8 +1,7 @@
-//! Parámetros de conexión y dueño de una conexión JDBC Thin.
+//! Parámetros de conexión y conexión a Oracle.
 
-use crate::{Connection, DbError, DbVersion, ErrorKind};
+use crate::{DbError, DbVersion, ErrorKind};
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Role {
@@ -30,38 +29,38 @@ impl std::fmt::Debug for ConnectParams {
     }
 }
 
+/// Conexión abierta con la versión del servidor ya leída.
 pub struct DbConn {
-    conn: Arc<Connection>,
+    conn: std::sync::Arc<oracle::Connection>,
     server_version: DbVersion,
 }
 
 impl DbConn {
-    pub fn connect(params: &ConnectParams) -> Result<Self, DbError> {
-        let conn = Connection::connect(
-            &params.user,
-            &params.password,
-            &params.db,
-            &format!("{:?}", params.role),
-        )?;
-        let server_version = conn.server_version();
-        if server_version.major == 0 {
-            return Err(DbError::from_code(
-                None,
-                "El servidor Oracle no devolvió una versión reconocible.",
-            ));
+    pub fn connect(p: &ConnectParams) -> Result<DbConn, DbError> {
+        let mut connector = oracle::Connector::new(&p.user, &p.password, &p.db);
+        match p.role {
+            Role::Normal => {}
+            Role::SysDba => {
+                connector.privilege(oracle::Privilege::Sysdba);
+            }
+            Role::SysOper => {
+                connector.privilege(oracle::Privilege::Sysoper);
+            }
         }
-        if server_version < DbVersion::new(12, 1, 0) {
-            return Err(DbError {
-                code: None,
-                kind: ErrorKind::Other,
-                message: format!(
-                    "OpenPL requiere Oracle 12.1 o superior; el servidor es {server_version}."
-                ),
-                offset: None,
-            });
-        }
-        Ok(Self {
-            conn: Arc::new(conn),
+        let conn = connector.connect().map_err(|e| {
+            let mut err = DbError::from(e);
+            if err.kind == ErrorKind::UnknownService {
+                err.message = format!(
+                    "No se encontró la base de datos '{}' o su listener: revise el alias TNS o host:puerto/servicio.",
+                    p.db
+                );
+            }
+            err
+        })?;
+        let (v, _) = conn.server_version()?;
+        let server_version = DbVersion::new(v.major() as u32, v.minor() as u32, v.update() as u32);
+        Ok(DbConn {
+            conn: std::sync::Arc::new(conn),
             server_version,
         })
     }
@@ -69,14 +68,19 @@ impl DbConn {
     pub fn server_version(&self) -> DbVersion {
         self.server_version
     }
-    pub fn raw(&self) -> &Connection {
+
+    pub fn raw(&self) -> &oracle::Connection {
         &self.conn
     }
-    pub fn shared(&self) -> Arc<Connection> {
+
+    /// Referencia compartida para operaciones permitidas desde otro hilo (`break_execution`).
+    pub fn shared(&self) -> std::sync::Arc<oracle::Connection> {
         self.conn.clone()
     }
+
     pub fn ping(&self) -> Result<(), DbError> {
-        self.conn.ping()
+        self.conn.ping()?;
+        Ok(())
     }
 }
 
@@ -86,12 +90,12 @@ mod tests {
 
     #[test]
     fn debug_oculta_password() {
-        let params = ConnectParams {
+        let p = ConnectParams {
             user: "hr".into(),
             password: "s3cr3t".into(),
             db: "dev".into(),
             role: Role::Normal,
         };
-        assert!(!format!("{params:?}").contains("s3cr3t"));
+        assert!(!format!("{p:?}").contains("s3cr3t"));
     }
 }
