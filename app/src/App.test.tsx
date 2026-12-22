@@ -240,10 +240,11 @@ beforeEach(() => {
 
 vi.mock("./api", () => ({
   api: {
-    jdbcInfo: vi.fn(async () => ({
-      driver_version: "19.25",
-      runtime_ready: true,
+    clientInfo: vi.fn(async () => ({
+      version: "19.0.0",
       error: null,
+      help: "",
+      lib_dir: null,
     })),
     openProgramFile: vi.fn(),
     saveProgramFile: vi.fn(),
@@ -990,6 +991,27 @@ test.each(["cerrar", "desconectar"])("%s con transacción SQL abierta pide confi
   await waitFor(() => expect(editor).not.toBeInTheDocument());
   expect(api.sqlRollback).toHaveBeenCalledWith("w2");
   expect(api.sqlClose).toHaveBeenCalledWith("w2");
+});
+
+test("comprueba todas las sesiones cada minuto aunque la ventana quede en segundo plano", async () => {
+  windowEvents.close.mockResolvedValue(() => {});
+  const interval = vi.spyOn(window, "setInterval");
+  const hidden = vi.spyOn(document, "hidden", "get");
+  try {
+    vi.mocked(api.sessionSiblings).mockResolvedValueOnce(["w2"]);
+    render(<App />);
+    await connectAs();
+    const tick = interval.mock.calls.find(([, delay]) => delay === 60_000)?.[0];
+    expect(tick).toBeTypeOf("function");
+    hidden.mockReturnValue(true);
+    (tick as () => void)();
+    await waitFor(() => expect(api.sessionPing).toHaveBeenCalledWith("w2"));
+    expect(api.sessionPing).toHaveBeenCalledWith("s1");
+    expect(api.reconnect).not.toHaveBeenCalled();
+  } finally {
+    hidden.mockRestore();
+    interval.mockRestore();
+  }
 });
 
 test("al recuperar el foco detecta una sesión SQL caída y permite reconectarla", async () => {

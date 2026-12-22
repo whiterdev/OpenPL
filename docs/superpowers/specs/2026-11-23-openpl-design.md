@@ -4,9 +4,7 @@
 > conexión con host/puerto/servicio, 35 tipos en el explorador, etc.). Están en
 > [docs/ESTADO.md](../../ESTADO.md#decisiones-vigentes-que-actualizan-el-diseño) y mandan sobre este documento.
 >
-> **Actualización 2026-12-17:** la decisión de conexión cambió a JDBC Thin. La especificación
-> vigente está en [2026-12-17-openpl-jdbc-thin-design.md](2026-12-17-openpl-jdbc-thin-design.md);
-> reemplaza las referencias de abajo a Instant Client, OCI y ODPI-C.
+> **Actualización 2026-12-22:** el acceso a Oracle vuelve a OCI/ODPI-C desde Rust.
 
 Fecha: 2026-11-23 · Estado: borrador para aprobación
 
@@ -43,7 +41,7 @@ nada esencial de esas dos tareas.
 ## 3. Objetivos, no-objetivos, anti-objetivos
 
 **Objetivos v1**
-1. Conectar a Oracle (12.1 en adelante) vía JDBC Thin con runtime incluido.
+1. Conectar a Oracle (12.1 en adelante) mediante OCI/ODPI-C con Oracle Instant Client.
 2. Explorador de objetos del esquema.
 3. **Ventana de programa**: editar paquetes con **Spec y Body en pestañas
    separadas** dentro de la misma ventana; también procedimientos, funciones,
@@ -67,12 +65,11 @@ esquemas, exportar/importar, macOS, plugins.
 
 ## 4. Restricciones
 
-- **JDBC Thin obligatorio**. El instalador incluye el puente y un runtime Temurin 21 reducido.
-  OpenPL no requiere Oracle Instant Client, OCI/ODPI-C ni Java instalado por separado.
+- **Oracle Instant Client** se instala por separado. Se recomienda la versión 19 o 21.
 - Plataformas v1: Windows 10+ x64 y Linux x64 (Ubuntu/Debian/Fedora recientes).
 - **Oracle 12.1 en adelante es requisito obligatorio** (decisión del usuario).
   Consecuencias:
-  - Se usa `ojdbc10` **19.25.0.0**; al conectar se lee la versión del servidor y se aplica la
+  - Al conectar se lee la versión del servidor y se aplica la
     comprobación de compatibilidad de OpenPL. Las conexiones por alias TNS respetan `TNS_ADMIN`.
   - Consultas al catálogo compatibles con 12.1; lo que dependa de 12.2+
     (p. ej. identificadores de más de 30 caracteres) o 18c+ se activa solo tras
@@ -104,8 +101,7 @@ y la grilla, y A los da maduros; Rust queda con todo lo específico de Oracle.
 └───────────────────────────── IPC de Tauri ─────────────────────────────┘
 ┌──────────────────────────── Núcleo Rust ───────────────────────────────┐
 │ openpl-core: sesiones, catálogo, compilación, ejecución, edición grilla│
-│ openpl-jdbc: proceso local y transporte JSON Lines                    │
-│ openpl-oracle: API Oracle de OpenPL implementada sobre JDBC Thin       │
+│ openpl-oracle: API Oracle de OpenPL sobre OCI/ODPI-C desde Rust       │
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -117,9 +113,9 @@ y la grilla, y A los da maduros; Rust queda con todo lo específico de Oracle.
 - Editor: **CodeMirror 6** (más liviano y modular que Monaco y más fiable sobre
   WebKitGTK), con modo PL/SQL propio.
 - Grilla: **AG Grid Community** (MIT), con virtualización y edición en celda.
-- Driver: **JDBC Thin** oficial en un proceso Java local, administrado por una sesión Rust.
+- Driver: **OCI/ODPI-C** a través del crate `oracle`.
 - Cada operación de BD corre en un hilo/tarea por sesión; la interfaz nunca se
-  bloquea. Las consultas largas se cancelan mediante `Statement.cancel()` de JDBC.
+  bloquea. Las consultas largas se cancelan mediante `break_execution()` de la conexión.
 
 ## 7. Comportamiento detallado
 

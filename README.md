@@ -12,9 +12,12 @@ Usa la versión beta más reciente en [Pre-releases de OpenPL](https://github.co
 
 ## Conectar a Oracle
 
-OpenPL usa JDBC Thin con un runtime Temurin 21 incluido en el instalador. No hace falta instalar
-Oracle Client ni Java. Se requiere Oracle Database 12.1 o posterior. Los perfiles aceptan un alias
-TNS o una dirección `host:puerto/servicio`.
+OpenPL usa OCI desde Rust. Instala Oracle Instant Client (se recomienda 19 o 21) y selecciona
+su carpeta en el arranque si OpenPL no lo detecta. Se requiere Oracle Database 12.1 o posterior.
+Los perfiles aceptan un alias TNS o una dirección `host:puerto/servicio`.
+
+En **Sesión**, **Comprobar conexión** y **Comprobar todas las sesiones** controlan el
+sondeo periódico. Si se detecta un corte, puedes reconectar desde la aplicación.
 
 ## Contribuir
 

@@ -1,12 +1,11 @@
 [package]
 name = "openpl-oracle"
-description = "Acceso a Oracle para OpenPL mediante JDBC Thin"
+description = "Acceso a Oracle para OpenPL (sobre el crate oracle / ODPI-C)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-openpl-jdbc = { path = "../openpl-jdbc" }
+oracle = "0.6"
 serde = { workspace = true }
-serde_json = "1"
 thiserror = "2"

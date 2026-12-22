@@ -6,6 +6,7 @@ import "./MenuBar.css";
 export interface MenuItemDef {
   command: CommandId;
   label?: string;
+  checked?: boolean;
   /** Sin `run`, el comando aparece deshabilitado (aún no disponible). */
   run?: () => void;
   /** Motivo mostrado en `title` cuando el ítem está deshabilitado. */
@@ -173,7 +174,8 @@ export function MenuBar({ menus, onOpen }: { menus: MenuDef[]; onOpen?: () => vo
                 ) : (
                   <button
                     key={it.command}
-                    role="menuitem"
+                    role={it.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+                    aria-checked={it.checked}
                     className="menu-item"
                     disabled={!it.run}
                     title={!it.run ? disabledReason(it) : undefined}
@@ -182,6 +184,7 @@ export function MenuBar({ menus, onOpen }: { menus: MenuDef[]; onOpen?: () => vo
                       it.run?.();
                     }}
                   >
+                    {it.checked !== undefined && <span aria-hidden="true">{it.checked ? "✓" : " "}</span>}
                     <span className="menu-label">{it.label ?? commands[it.command].label}</span>
                     {!it.run && commands[it.command].pending && <span className="menu-soon">Próximamente</span>}
                     {commands[it.command].keys && <span className="menu-kbd">{formatKeys(commands[it.command].keys!)}</span>}

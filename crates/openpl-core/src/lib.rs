@@ -1,7 +1,5 @@
 //! Lógica de OpenPL independiente de la interfaz.
 
-pub extern crate openpl_oracle as oracle;
-
 pub mod actions;
 pub mod catalog;
 pub mod error;

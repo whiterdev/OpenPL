@@ -3,10 +3,8 @@
 Redactado con palabras propias a partir del diseño (§7.1) y del mockup "4 · Conexión".
 
 ## Arranque
-- Al abrir, OpenPL comprueba el runtime Temurin 21 y el puente JDBC Thin que vienen con el instalador.
-- Si falta uno, muestra "Conector JDBC no disponible" y el motivo. No ofrece seleccionar carpetas;
-  "Reintentar" vuelve a comprobarlos y una instalación reparada debe volver a incluir los recursos JDBC.
-- Si están disponibles, pasa al diálogo de conexión. El usuario no instala Oracle Client ni Java.
+- Al abrir, OpenPL comprueba Oracle Instant Client y muestra el diálogo de conexión cuando está disponible.
+- Si falta, muestra el motivo. El usuario puede guardar la ruta de la carpeta del cliente y reiniciar OpenPL.
 
 ## Diálogo de conexión
 - Izquierda: perfiles guardados agrupados por entorno (Desarrollo, Calidad, Producción,
@@ -34,15 +32,16 @@ Redactado con palabras propias a partir del diseño (§7.1) y del mockup "4 · C
 
 ## Barra de conexiones
 - En la barra de título: la conexión activa con la franja de color de su entorno, su nombre
-  y la versión del servidor. Si la combinación JDBC/servidor tiene advertencia, un ícono
+  y la versión del servidor. Si la combinación Instant Client/servidor tiene advertencia, un ícono
   la indica (el texto en el tooltip).
 - Si la sesión se pierde: "Desconectado" y botón "Reconectar". Reconectar también reconecta
   las ventanas SQL de esa conexión; si alguna falla, el error queda en su pestaña.
-- Al volver a la ventana de la app, OpenPL comprueba la conexión y las sesiones SQL libres,
-  como mucho una vez cada 10 s. Una sesión que no responde se marca caída con el motivo.
+- En **Sesión**, **Comprobar conexión** activa el ping cada 60 s y al recuperar el foco,
+  con al menos 10 s entre comprobaciones. **Comprobar todas las sesiones** incluye las ventanas SQL.
+  Ambas preferencias se guardan localmente. El sondeo omite sesiones ocupadas y marca las caídas
+  para reconectarlas manualmente. Las operaciones interrumpidas no se repiten.
 - **Desconectar** con ventanas SQL que tienen transacción abierta pregunta antes. Al confirmar
-  cierra también las sesiones de esas ventanas, que quedan marcadas como desconectadas; los
-  programas con cambios no se pierden. Si la desconexión falla, se avisa.
+  cierra las pestañas y sesiones de esa conexión. Si se cancela o falla, las pestañas quedan abiertas.
 - Al conectar con un perfil que tenía pestañas guardadas aparece "Restaurar N pestañas" con
   Restaurar y Descartar. Restaurar abre los objetos desde Oracle en lectura y las ventanas SQL
   con su texto, sin ejecutarlo. Los archivos locales vuelven como borrador, sin ruta.

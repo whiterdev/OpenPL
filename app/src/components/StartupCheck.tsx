@@ -2,75 +2,77 @@ import { useEffect, useState } from "react";
 import { WarningCircle } from "@phosphor-icons/react";
 import { Logo } from "./Logo";
 import { api } from "../api";
-import { describeError, type JdbcInfo } from "../types";
+import { describeError, type ClientInfo } from "../types";
 import "./StartupCheck.css";
 
-export function StartupCheck({ onReady }: { onReady: (info: JdbcInfo) => void }) {
-  const [info, setInfo] = useState<JdbcInfo | null>(null);
+export function StartupCheck({ onReady }: { onReady: (info: ClientInfo) => void }) {
+  const [info, setInfo] = useState<ClientInfo | null>(null);
+  const [dir, setDir] = useState("");
+  const [saved, setSaved] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const [retrying, setRetrying] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
+  // El cliente se inicializa una sola vez al arrancar el proceso: cambiarlo exige reiniciar.
   useEffect(() => {
     api
-      .jdbcInfo()
+      .clientInfo()
       .then((i) => {
         setInfo(i);
-        if (i.runtime_ready) onReady(i);
+        setDir(i.lib_dir ?? "");
+        if (i.version) onReady(i);
       })
       .catch((e) => setFailure(describeError(e).message));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const retry = async () => {
-    setRetrying(true);
-    try {
-      const next = await api.jdbcInfo();
-      setInfo(next);
-      setFailure(null);
-      if (next.runtime_ready) onReady(next);
-    } catch (error) {
-      setFailure(describeError(error).message);
-    } finally {
-      setRetrying(false);
-    }
-  };
-
-  const retryButton = (
-    <footer className="startup-actions">
-      <button className="btn primary" type="button" disabled={retrying} onClick={() => void retry()}>
-        {retrying ? "Revisando…" : "Reintentar"}
-      </button>
-    </footer>
-  );
-
   if (failure)
     return (
       <main className="startup">
-        <section className="startup-card" aria-label="Estado del conector">
-          <p className="startup-err" role="alert">
-            <WarningCircle size={15} aria-hidden />
-            <span>{failure}</span>
-          </p>
-          {retryButton}
-        </section>
+        <p className="startup-err" role="alert">
+          <WarningCircle size={15} aria-hidden />
+          <span>{failure}</span>
+        </p>
       </main>
     );
 
-  if (!info || info.runtime_ready) return null;
+  if (!info || info.version) return null;
 
   return (
     <main className="startup">
       <section className="startup-card" aria-labelledby="startup-title">
         <header>
           <Logo size={20} />
-          <h1 id="startup-title">Conector JDBC no disponible</h1>
+          <h1 id="startup-title">Cliente Oracle no disponible</h1>
         </header>
         <p className="startup-err" role="alert">
           <WarningCircle size={15} aria-hidden />
-          <span>{info.error ?? "No se encontró el runtime JDBC de OpenPL."}</span>
+          {info.error?.code && <span className="mono">{info.error.code}</span>}
+          <span>{info.error?.message}</span>
         </p>
-        <p className="startup-help">JDBC Thin {info.driver_version}</p>
-        {retryButton}
+        <p className="startup-help">{info.help}</p>
+        <label className="startup-dir">
+          <span className="lbl">Carpeta del cliente</span>
+          <input className="fld mono" aria-label="Carpeta del cliente" value={dir} onChange={(e) => setDir(e.target.value)} />
+        </label>
+        <div className="startup-actions">
+          {saved && <span className="startup-saved">Reinicie OpenPL</span>}
+          <button
+            className="btn primary"
+            onClick={async () => {
+              setSaveError(null);
+              setSaved(false);
+              try {
+                await api.setClientDir(dir.trim() || null);
+                setSaved(true);
+              } catch (error) {
+                setSaveError(describeError(error).message);
+              }
+            }}
+          >
+            Guardar
+          </button>
+        </div>
+        {saveError && <p className="startup-err" role="alert">{saveError}</p>}
       </section>
     </main>
   );

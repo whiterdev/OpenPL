@@ -76,7 +76,7 @@ import {
 import {
   describeError,
   type ActiveConnection,
-  type JdbcInfo,
+  type ClientInfo,
   type ObjectInfo,
   type ProgramPart,
   type SessionState,
@@ -197,7 +197,7 @@ const isFieldKey = (e: KeyboardEvent) =>
   );
 
 export default function App() {
-  const [jdbc, setJdbc] = useState<JdbcInfo | null>(null);
+  const [client, setClient] = useState<ClientInfo | null>(null);
   const [inspection, setInspection] = useState<Inspection | null>(null);
   const [draft, setDraft] = useState<{ object: ObjectInfo; connection: ActiveConnection; action: "rename" | "account" } | null>(null);
   const [connections, setConnections] = useState<ActiveConnection[]>([]);
@@ -252,6 +252,17 @@ export default function App() {
   const programActions = useRef<ProgramActions>(null);
   const reconnectSqlButton = useRef<HTMLButtonElement>(null);
   const lastPing = useRef(-Infinity);
+  const checkingSessions = useRef(false);
+  const [checkConnection, setCheckConnection] = useState(() =>
+    localStorage.getItem("openpl.checkConnection") !== "false",
+  );
+  const [checkAllSessions, setCheckAllSessions] = useState(() =>
+    localStorage.getItem("openpl.checkAllSessions") !== "false",
+  );
+  useEffect(() => {
+    localStorage.setItem("openpl.checkConnection", String(checkConnection));
+    localStorage.setItem("openpl.checkAllSessions", String(checkAllSessions));
+  }, [checkConnection, checkAllSessions]);
   const compileSession = useRef<string | null>(null);
   const [closing, setClosing] = useState<ProgramTab | null>(null);
   const sqlCount = useRef(0);
@@ -417,11 +428,11 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (!changelogPending || !jdbc || showLogin || tool || updateOffer) return;
+    if (!changelogPending || !client || showLogin || tool || updateOffer) return;
     setChangelogPending(false);
     markSeen(appVersion);
     setTool("changelog");
-  }, [changelogPending, jdbc, showLogin, tool, updateOffer]);
+  }, [changelogPending, client, showLogin, tool, updateOffer]);
 
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -582,32 +593,40 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
+    if (!checkConnection || !connections.length) return;
     async function check() {
-      if (!connections.length || document.hidden || Date.now() - lastPing.current < 10_000) return;
+      if (checkingSessions.current || Date.now() - lastPing.current < 10_000) return;
+      checkingSessions.current = true;
       lastPing.current = Date.now();
-      await Promise.all(connections.map(async ({ sessionId }) => {
-        const siblings = await api.sessionSiblings(sessionId).catch(() => []);
-        await Promise.all([sessionId, ...siblings].map(async (id) => {
-          let reason = "Conexión perdida";
-          try {
-            if (await api.sessionPing(id)) return;
-          } catch (error) {
-            reason = describeError(error).message;
-          }
-          if (cancelled) return;
-          setStates((current) => ({ ...current, [id]: "Disconnected" }));
-          setReconnectErrors((current) => ({ ...current, [id]: reason }));
+      try {
+        await Promise.all(connections.map(async ({ sessionId }) => {
+          const siblings = checkAllSessions ? await api.sessionSiblings(sessionId).catch(() => []) : [];
+          await Promise.all([sessionId, ...siblings].map(async (id) => {
+            let reason = "Conexión perdida";
+            try {
+              if (await api.sessionPing(id)) return;
+            } catch (error) {
+              reason = describeError(error).message;
+            }
+            if (cancelled) return;
+            setStates((current) => ({ ...current, [id]: "Disconnected" }));
+            setReconnectErrors((current) => ({ ...current, [id]: reason }));
+          }));
         }));
-      }));
+      } finally {
+        checkingSessions.current = false;
+      }
     }
+    const interval = window.setInterval(check, 60_000);
     window.addEventListener("focus", check);
     document.addEventListener("visibilitychange", check);
     return () => {
       cancelled = true;
+      window.clearInterval(interval);
       window.removeEventListener("focus", check);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [connections]);
+  }, [connections, checkConnection, checkAllSessions]);
 
   const onConnectionLost = useCallback(() => {
     if (activeId) setStates((s) => ({ ...s, [activeId]: "Disconnected" }));
@@ -1310,6 +1329,16 @@ export default function App() {
         run("connect"),
         run("disconnect"),
         run("reconnect"),
+        {
+          command: "checkConnection",
+          checked: checkConnection,
+          run: () => setCheckConnection(!checkConnection),
+        },
+        {
+          command: "checkAllSessions",
+          checked: checkAllSessions,
+          run: checkConnection ? () => setCheckAllSessions(!checkAllSessions) : undefined,
+        },
         "sep",
         run("execute"),
         run("executeStatement"),
@@ -1331,7 +1360,7 @@ export default function App() {
     <img alt="" src={background.image} style={{ opacity: background.opacity / 100, filter: `blur(${background.blur}px)` }} />
   </div>;
 
-  if (!jdbc)
+  if (!client)
     return <div className={shellClass}>
       {backgroundLayer}
       <header className="titlebar titlebar-startup" data-tauri-drag-region>
@@ -1340,7 +1369,7 @@ export default function App() {
       </header>
       <StartupCheck
         onReady={(i) => {
-          setJdbc(i);
+          setClient(i);
           setShowLogin(true);
         }}
       />
@@ -1843,12 +1872,12 @@ export default function App() {
           </button>
         )}
         {active && <span>Oracle {active.serverVersion}</span>}
-        <span>JDBC Thin {jdbc.driver_version}</span>
+        {client.version && <span>Instant Client {client.version}</span>}
       </footer>
 
       {showLogin && (
         <LoginDialog
-          jdbcVersion={jdbc.driver_version}
+          clientVersion={client.version}
           onCancel={() => setShowLogin(false)}
           onConnected={(c) => {
             setConnections((cs) => [...cs, c]);

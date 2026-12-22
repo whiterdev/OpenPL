@@ -12,6 +12,19 @@ export interface Release {
 
 export const changelog: Release[] = [
   {
+    version: "1.0.0-beta.41",
+    date: "2026-12-22",
+    changes: [
+      "OpenPL vuelve a conectar mediante OCI desde Rust. Requiere Oracle Instant Client instalado por separado.",
+      "La comprobación de todas las sesiones viene activada: revisa las conexiones cada minuto y al volver a la ventana.",
+      "Las sesiones caídas se indican con una opción para reconectar.",
+    ],
+    tests: [
+      "Instalar Oracle Instant Client, abrir OpenPL y conectar con un perfil guardado.",
+      "Comprobar que ambas opciones están marcadas en Sesión y dejar abiertas una conexión y una pestaña SQL para verificar el sondeo.",
+    ],
+  },
+  {
     version: "1.0.0-beta.40",
     date: "2026-12-18",
     changes: [

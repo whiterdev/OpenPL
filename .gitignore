@@ -3,8 +3,6 @@ target/
 node_modules/
 app/dist/
 app/src-tauri/gen/
-app/src-tauri/resources/jdbc/*
-!app/src-tauri/resources/jdbc/.gitkeep
 
 # Configuración y credenciales locales
 .env

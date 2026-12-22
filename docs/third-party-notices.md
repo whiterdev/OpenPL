@@ -1,5 +1,7 @@
 # Avisos de terceros
 
+> Aviso histórico de las betas que distribuían el puente Java. La versión con OCI no incluye estos componentes.
+
 OpenPL incluye estos componentes al construir los instaladores:
 
 - **Oracle Database JDBC Thin Driver 19.25.0.0** (`ojdbc10`), Copyright © Oracle y/o sus

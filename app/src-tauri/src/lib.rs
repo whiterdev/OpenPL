@@ -6,28 +6,27 @@ pub mod state;
 use openpl_core::session::{OracleConnector, SessionManager};
 use openpl_core::workspace::WorkspaceStore;
 use openpl_core::{KeyringStore, ProfileStore};
-use state::AppState;
+use state::{AppSettings, AppState};
+use std::path::Path;
 use std::sync::Arc;
-use tauri::Manager;
-
-fn jdbc_resources_dir(
-    resource_dir: &std::path::Path,
-    manifest_dir: &std::path::Path,
-    use_project_resources: bool,
-) -> std::path::PathBuf {
-    if use_project_resources {
-        manifest_dir.join("resources").join("jdbc")
-    } else {
-        resource_dir.join("jdbc")
-    }
-}
 
 pub fn run() {
+    let settings_path = AppSettings::default_path();
+    let settings = AppSettings::load(&settings_path);
+    // Si falla (cliente ausente), la app arranca igual y la pantalla inicial lo explica.
+    let init_error =
+        openpl_oracle::init_client(settings.oracle_client_dir.as_deref().map(Path::new)).err();
+
     let state = AppState {
         profiles: ProfileStore::new(ProfileStore::default_path()),
         workspaces: WorkspaceStore::new(WorkspaceStore::default_dir()),
         secrets: Arc::new(KeyringStore),
         sessions: SessionManager::new(Arc::new(OracleConnector)),
+        client_version: Box::new(move || match &init_error {
+            Some(e) => Err(e.clone()),
+            None => openpl_oracle::client_version(),
+        }),
+        settings_path,
     };
 
     tauri::Builder::default()
@@ -36,33 +35,9 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(state)
-        .setup(|app| {
-            let resources = jdbc_resources_dir(
-                &app.path().resource_dir()?,
-                std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
-                cfg!(debug_assertions),
-            );
-            let executable = if cfg!(windows) { "java.exe" } else { "java" };
-            let java = resources.join("jre").join("bin").join(executable);
-            let bridge = resources.join("openpl-jdbc-bridge.jar");
-            let runtime_ready = java.is_file() && bridge.is_file();
-            if java.is_file() {
-                std::env::set_var("OPENPL_JAVA_EXECUTABLE", java);
-            }
-            if bridge.is_file() {
-                std::env::set_var("OPENPL_JDBC_BRIDGE_JAR", bridge);
-            }
-            if runtime_ready {
-                let _ = std::thread::Builder::new()
-                    .name("openpl-jdbc-prewarm".into())
-                    .spawn(|| {
-                        let _ = openpl_oracle::prewarm_jdbc_bridge();
-                    });
-            }
-            Ok(())
-        })
         .invoke_handler(tauri::generate_handler![
-            commands::jdbc_info,
+            commands::client_info,
+            commands::set_client_dir,
             commands::list_profiles,
             commands::save_profile,
             commands::delete_profile,
@@ -108,31 +83,6 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::jdbc_resources_dir;
-    use std::path::{Path, PathBuf};
-
-    #[test]
-    fn desarrollo_usa_los_recursos_jdbc_del_proyecto() {
-        let resource_dir = Path::new("target/debug/resources");
-        let manifest_dir = Path::new("repo/app/src-tauri");
-
-        assert_eq!(
-            jdbc_resources_dir(resource_dir, manifest_dir, true),
-            PathBuf::from("repo/app/src-tauri/resources/jdbc")
-        );
-    }
-
-    #[test]
-    fn release_usa_los_recursos_jdbc_empaquetados() {
-        let resource_dir = Path::new("install/resources");
-        let manifest_dir = Path::new("repo/app/src-tauri");
-
-        assert_eq!(
-            jdbc_resources_dir(resource_dir, manifest_dir, false),
-            PathBuf::from("install/resources/jdbc")
-        );
-    }
-
     #[test]
     fn la_ventana_principal_abre_maximizada() {
         let conf: serde_json::Value =
@@ -156,13 +106,6 @@ mod tests {
         );
         let pubkey = updater["pubkey"].as_str().unwrap_or_default();
         assert!(!pubkey.trim().is_empty(), "falta la pubkey del updater");
-    }
-
-    #[test]
-    fn el_bundle_incluye_el_runtime_jdbc_en_ruta_estable() {
-        let conf: serde_json::Value =
-            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
-        assert_eq!(conf["bundle"]["resources"]["resources/jdbc/"], "jdbc/");
     }
 
     fn es_semver(version: &str) -> bool {

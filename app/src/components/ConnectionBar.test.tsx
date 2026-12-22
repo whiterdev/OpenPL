@@ -48,9 +48,9 @@ describe("ConnectionBar", () => {
   });
 
   test("advertencia de compatibilidad se indica con su texto en el tooltip", () => {
-    const warn = { ...dev, compat: { kind: "Warn" as const, reason: "JDBC Thin 19.25 informa una advertencia" } };
+    const warn = { ...dev, compat: { kind: "Warn" as const, reason: "Instant Client 12 no está probado" } };
     render(<ConnectionBar connections={[warn]} activeId="s1" states={{}} onSelect={vi.fn()} onDisconnect={vi.fn()} onReconnect={vi.fn()} />);
-    expect(screen.getByTitle("JDBC Thin 19.25 informa una advertencia")).toBeInTheDocument();
+    expect(screen.getByTitle("Instant Client 12 no está probado")).toBeInTheDocument();
   });
 
   test("elegir otra conexión del desplegable llama onSelect", async () => {
