@@ -407,16 +407,26 @@ export function ProgramWindow({
 
   async function save() {
     if (saving) return;
-    const index = selected;
-    const doc = views.current[index]?.state.doc;
-    const source = doc?.toString() ?? values[index];
+    const specIndex = parts.findIndex((entry) => entry.kind === "PACKAGE");
+    const bodyIndex = parts.findIndex((entry) => entry.kind === "PACKAGE BODY");
+    const isPackage = specIndex >= 0 && bodyIndex >= 0;
+    const indexes = isPackage ? [specIndex, bodyIndex] : [selected];
+    const documents = indexes.map((index) => ({
+      index,
+      doc: views.current[index]?.state.doc ?? toDoc(values[index]),
+    }));
+    const source = isPackage
+      ? documents.map(({ doc }) => doc.toString().trimEnd()).filter(Boolean)
+        .map((text) => /(?:^|\n)[ \t]*\/$/.test(text) ? text : `${text}\n/`).join("\n\n") + "\n"
+      : documents[0].doc.toString();
+    const nameIndex = indexes[0];
     setSaving(true);
     setMessage("");
     try {
-      const name = await api.saveProgramFile(source, "sql", names.current[index] ?? null);
+      const name = await api.saveProgramFile(source, "sql", names.current[nameIndex] ?? null);
       if (name) {
-        names.current[index] = name;
-        saved.current[index] = doc ?? toDoc(source);
+        names.current[nameIndex] = name;
+        for (const { index, doc } of documents) saved.current[index] = doc;
         reportDirty();
         setMessage("Archivo guardado");
       }

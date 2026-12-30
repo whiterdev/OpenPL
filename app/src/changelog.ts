@@ -12,6 +12,12 @@ export interface Release {
 
 export const changelog: Release[] = [
   {
+    version: "1.0.0-beta.42",
+    date: "2026-12-30",
+    changes: ["Guardar un paquete desde Spec o Body escribe ambas partes en un solo archivo SQL."],
+    tests: ["Abrir un paquete con cuerpo, guardar desde cada pestaña y comprobar que el archivo contiene ambas partes."],
+  },
+  {
     version: "1.0.0-beta.41",
     date: "2026-12-22",
     changes: [
