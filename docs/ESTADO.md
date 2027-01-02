@@ -17,6 +17,8 @@ del entorno del usuario.
 
 ## Resumen
 
+- Beta 42: Guardar desde Spec o Body exporta ambas partes del paquete a un solo archivo SQL.
+
 - La grilla reserva ancho para el encabezado completo y el botón de ordenación, incluso con nombres que superan el tope de ancho para datos. Al desconectar, OpenPL pide confirmación y cierra las pestañas de esa conexión tras confirmar el cierre.
 
 - Revisión visual en la rama de la barra superior: medidas comunes de controles, pestañas SQL/PLSQL y de tablas con estados coherentes, campos de herramientas e inspector alineados y foco visible en consola, filtros y conexión. La guía está en [DESIGN.md](../DESIGN.md).

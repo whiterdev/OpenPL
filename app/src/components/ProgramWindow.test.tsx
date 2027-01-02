@@ -121,7 +121,7 @@ test("comparar un objeto muestra el diff sin ofrecer guardar un script", async (
   }
 });
 
-test("Guardar escribe el contenido del editor en un archivo .sql", async () => {
+test.each(["Spec", "Body"])("Guardar desde %s escribe ambas partes en el mismo archivo", async (tab) => {
   const ref = createRef<ProgramActions>();
   const save = vi.spyOn(api, "saveProgramFile").mockResolvedValue("pkg_a.sql");
   try {
@@ -129,9 +129,12 @@ test("Guardar escribe el contenido del editor en un archivo .sql", async () => {
       readCurrentProgram={vi.fn()} compilationTarget={{ owner: "HR", name: "PKG_A" }} />);
     const view = EditorView.findFromDOM(screen.getByRole("textbox", { name: "Spec" }).closest<HTMLElement>(".cm-editor")!)!;
     act(() => view.dispatch({ changes: { from: view.state.doc.length, insert: "\n-- local" } }));
+    fireEvent.click(screen.getByRole("tab", { name: new RegExp("^" + tab) }));
     act(() => ref.current?.save?.());
     expect(await screen.findByText("Archivo guardado")).toBeInTheDocument();
-    expect(save).toHaveBeenCalledWith(`${parts[0].source}\n-- local`, "sql", null);
+    expect(save).toHaveBeenCalledExactlyOnceWith(
+      `${parts[0].source}\n-- local\n/\n\n${parts[1].source}\n/\n`, "sql", null,
+    );
   } finally {
     save.mockRestore();
   }
